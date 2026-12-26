@@ -23,7 +23,7 @@ class FrameSource(Protocol):
 @runtime_checkable
 class ModelClient(Protocol):
     def complete(self, request: ModelRequest) -> ModelResponse:
-        """Produce a model response for one explicit request."""
+        """Produce one UI-TARS MOBILE_USE response for an explicit request."""
 
 
 @runtime_checkable

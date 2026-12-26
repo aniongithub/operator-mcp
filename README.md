@@ -14,6 +14,12 @@ are git-ignored. Code must keep only its path in ordinary configuration and call
 `load_nanokvm_credentials` at connection establishment; credentials must never
 enter model requests, logs, traces, fixtures, or external services.
 
+The model-facing contract explicitly targets the UI-TARS `MOBILE_USE` profile.
+Its accepted action vocabulary is `click`, `long_press`, `type`, `scroll`,
+`open_app`, `drag`, `press_home`, `press_back`, and `finished`. The scaffold only
+models and validates those actions; it does not yet run inference, parse model
+output, or execute actions on a device.
+
 The initial package defines only the contracts and immutable value objects
 needed to compose experiments:
 

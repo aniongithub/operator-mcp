@@ -1,8 +1,25 @@
 """Immutable values shared by the experimental harness contracts."""
 
 from dataclasses import dataclass, field
+from enum import StrEnum
 from types import MappingProxyType
 from typing import Mapping
+
+
+class UiTarsProfile(StrEnum):
+    MOBILE_USE = "MOBILE_USE"
+
+
+class MobileActionName(StrEnum):
+    CLICK = "click"
+    LONG_PRESS = "long_press"
+    TYPE = "type"
+    SCROLL = "scroll"
+    OPEN_APP = "open_app"
+    DRAG = "drag"
+    PRESS_HOME = "press_home"
+    PRESS_BACK = "press_back"
+    FINISHED = "finished"
 
 
 @dataclass(frozen=True, slots=True)
@@ -38,10 +55,12 @@ class Frame:
 class ModelRequest:
     instruction: str
     frame: Frame
+    profile: UiTarsProfile = UiTarsProfile.MOBILE_USE
 
     def __post_init__(self) -> None:
         if not self.instruction.strip():
             raise ValueError("instruction must not be empty")
+        object.__setattr__(self, "profile", UiTarsProfile(self.profile))
 
 
 @dataclass(frozen=True, slots=True)
@@ -51,12 +70,11 @@ class ModelResponse:
 
 @dataclass(frozen=True, slots=True)
 class DeviceAction:
-    name: str
+    name: MobileActionName
     arguments: Mapping[str, object] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
-        if not self.name.strip():
-            raise ValueError("action name must not be empty")
+        object.__setattr__(self, "name", MobileActionName(self.name))
         object.__setattr__(self, "arguments", MappingProxyType(dict(self.arguments)))
 
 
@@ -81,9 +99,15 @@ class RunResult:
 class HarnessConfig:
     max_steps: int = 12
     verification_attempts: int = 1
+    ui_tars_profile: UiTarsProfile = UiTarsProfile.MOBILE_USE
 
     def __post_init__(self) -> None:
         if self.max_steps <= 0:
             raise ValueError("max_steps must be positive")
         if self.verification_attempts <= 0:
             raise ValueError("verification_attempts must be positive")
+        object.__setattr__(
+            self,
+            "ui_tars_profile",
+            UiTarsProfile(self.ui_tars_profile),
+        )
