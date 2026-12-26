@@ -1,0 +1,14 @@
+{
+  "name": "experimental-operator-model",
+  "dockerComposeFile": [
+    "../docker-compose.yml",
+    "../docker-compose.worktree.yml"
+  ],
+  "service": "model",
+  "runServices": [
+    "model"
+  ],
+  "workspaceFolder": "/workspaces/operator",
+  "initializeCommand": "bash .devcontainer/init.sh",
+  "shutdownAction": "stopCompose"
+}

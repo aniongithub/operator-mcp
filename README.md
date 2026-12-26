@@ -23,10 +23,15 @@ The direct interactive path contains:
 - Sanitized JSONL traces in `.operator-traces/`; tasks, frames, model text, typed
   content, cookies, and credentials are represented only by hashes or metadata.
 
-NanoKVM MCP is explicitly out of scope. The harness does not download models or
-start a model server. It requires an already-running local or private
-OpenAI-compatible endpoint and refuses public model URLs so screenshots cannot
-be sent to a remote service.
+NanoKVM MCP is explicitly out of scope. Normal runs are vision-only: ADB is not
+an observation, action, verification, or fallback path, and ADB-derived data
+never enters model context or determines production success.
+
+The devcontainer Compose project declares a GPU-enabled NVIDIA vLLM service for
+`ByteDance-Seed/UI-TARS-1.5-7B`. It stores artifacts in the host Hugging Face
+cache, exposes port 8000 only on loopback for debugging, and is reached by the
+app at `http://model:8000/v1`. The harness refuses public model URLs so phone
+screenshots cannot be sent to a remote service.
 
 ## Local configuration
 
@@ -44,14 +49,9 @@ Only the file path is kept in ordinary configuration. The file is loaded at
 connection establishment, and hostname, username, password, cookies, and raw
 secrets must never enter model requests, logs, traces, fixtures, or errors.
 
-The local model defaults to `http://localhost:8000/v1` with served model name
-`ui-tars`. Override these when needed:
-
-```bash
-export UI_TARS_BASE_URL=http://PRIVATE-LAN-HOST:PORT/v1
-export UI_TARS_MODEL=ui-tars
-export UI_TARS_API_KEY=local
-```
+The Compose model service uses served model name `ui-tars`. Another local or
+private endpoint can be selected with `UI_TARS_BASE_URL`, `UI_TARS_MODEL`, and
+`UI_TARS_API_KEY`.
 
 ## Interactive use
 
@@ -77,6 +77,6 @@ uv run pytest
 uv build
 ```
 
-The devcontainer is Linux host-networked so local model services and NanoKVM
-mDNS names remain reachable. Its initialization also supports linked Git
-worktrees by mounting the shared Git directory.
+The devcontainer initialization supports linked Git worktrees by mounting the
+shared Git directory. `.devcontainer/model/devcontainer.json` targets the model
+service independently for long image/model provisioning and readiness checks.

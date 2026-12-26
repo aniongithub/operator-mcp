@@ -5,6 +5,10 @@
     "docker-compose.worktree.yml"
   ],
   "service": "app",
+  "runServices": [
+    "app",
+    "model"
+  ],
   "workspaceFolder": "/workspaces/operator",
   "initializeCommand": "bash .devcontainer/init.sh",
   "remoteUser": "vscode",

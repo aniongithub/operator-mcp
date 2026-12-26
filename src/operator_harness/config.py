@@ -41,7 +41,7 @@ class NanoKvmConnectionConfig:
 
 @dataclass(frozen=True, slots=True)
 class ModelServiceConfig:
-    base_url: str = "http://localhost:8000/v1"
+    base_url: str = "http://model:8000/v1"
     model: str = "ui-tars"
     api_key: str = dataclass_field(default="local", repr=False)
     timeout_seconds: float = 120.0
@@ -62,7 +62,7 @@ class ModelServiceConfig:
         return cls(
             base_url=os.environ.get(
                 "UI_TARS_BASE_URL",
-                "http://localhost:8000/v1",
+                "http://model:8000/v1",
             ).rstrip("/"),
             model=os.environ.get("UI_TARS_MODEL", "ui-tars"),
             api_key=os.environ.get("UI_TARS_API_KEY", "local"),
@@ -71,7 +71,7 @@ class ModelServiceConfig:
 
 
 def _is_local_model_host(hostname: str) -> bool:
-    if hostname in {"localhost", "host.docker.internal"}:
+    if hostname in {"localhost", "host.docker.internal", "model"}:
         return True
     try:
         address = ipaddress.ip_address(hostname)

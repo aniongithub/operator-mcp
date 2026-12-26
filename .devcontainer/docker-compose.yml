@@ -6,8 +6,57 @@ services:
     command: sleep infinity
     init: true
     network_mode: host
+    extra_hosts:
+      - model:127.0.0.1
+    environment:
+      UI_TARS_BASE_URL: http://model:8000/v1
+      UI_TARS_MODEL: ui-tars
     volumes:
       - type: bind
         source: ..
         target: /workspaces/operator
         consistency: cached
+
+  model:
+    profiles:
+      - inference
+    image: nvcr.io/nvidia/vllm:26.01-py3
+    command:
+      - vllm
+      - serve
+      - ByteDance-Seed/UI-TARS-1.5-7B
+      - --served-model-name
+      - ui-tars
+      - --host
+      - 127.0.0.1
+      - --port
+      - "8000"
+      - --max-model-len
+      - "32768"
+      - --gpu-memory-utilization
+      - "0.90"
+      - --limit-mm-per-prompt
+      - '{"image": 5, "video": 0}'
+    gpus: all
+    ipc: host
+    network_mode: host
+    init: true
+    restart: unless-stopped
+    user: "${LOCAL_UID:-1000}:${LOCAL_GID:-1000}"
+    environment:
+      HF_HOME: /models
+      TRANSFORMERS_CACHE: /models/hub
+    volumes:
+      - type: bind
+        source: ${HOME}/.cache/huggingface
+        target: /models
+    healthcheck:
+      test:
+        - CMD
+        - python3
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/v1/models', timeout=2)"
+      interval: 10s
+      timeout: 5s
+      retries: 180
+      start_period: 60s
