@@ -27,8 +27,10 @@ finished(content='visible evidence that the task is complete')
 Coordinates are integers from 0 to 1000. Choose actions dynamically from the
 current screenshot. Never assume a task-specific workflow. This NanoKVM path
 provides only visible pointer and keyboard HID, so do not use open_app; click a
-visible app icon or launcher control instead. Use finished only when the final
-requested result is visibly present in the screenshot.
+visible app icon or launcher control instead. If the history says an action
+caused no visible screen change, do not repeat that action; choose a different
+visible navigation action such as press_back or a grounded click. Use finished
+only when the final requested result is visibly present in the screenshot.
 """
 
 

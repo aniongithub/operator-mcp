@@ -2,6 +2,7 @@ from pathlib import Path
 
 from operator_harness import (
     ExperimentalAgentRunner,
+    MobileActionName,
     Frame,
     ModelServiceConfig,
     NanoKvmConnectionConfig,
@@ -50,6 +51,18 @@ class FakeModel:
 
     def verify(self, task, frame) -> Verification:
         return Verification(passed=True, reason="target is visible")
+
+
+def test_recovery_instruction_changes_ineffective_action_kind() -> None:
+    click_recovery = ExperimentalAgentRunner._recovery_instruction(
+        "task", MobileActionName.CLICK
+    )
+    home_recovery = ExperimentalAgentRunner._recovery_instruction(
+        "task", MobileActionName.PRESS_HOME
+    )
+
+    assert "press_back" in click_recovery
+    assert "MUST output click" in home_recovery
 
 
 def test_agent_runner_streams_measured_loop_and_verifies(tmp_path: Path) -> None:

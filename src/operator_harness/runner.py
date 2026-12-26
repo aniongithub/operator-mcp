@@ -108,6 +108,7 @@ class ExperimentalAgentRunner:
         device = self._device
         model = self._model
         history: list[str] = []
+        inference_instruction = command
         for step in range(1, self._max_steps + 1):
             frame, events = self._observe(
                 device, trace, ProgressStage.OBSERVE, "Observed", step
@@ -120,7 +121,7 @@ class ExperimentalAgentRunner:
                 f"Step {step}: requesting UI-TARS action.",
                 trace,
             )
-            response = model.infer(command, frame, tuple(history))
+            response = model.infer(inference_instruction, frame, tuple(history))
             trace.model_response(response)
             duration = (time.perf_counter() - started) * 1000
             event = self._timed_event(
@@ -212,6 +213,11 @@ class ExperimentalAgentRunner:
                 f"{verification_note}; continue until the model emits finished and "
                 "final verification passes"
             )
+            inference_instruction = (
+                command
+                if changed
+                else self._recovery_instruction(command, parsed.action.name)
+            )
 
         event = ProgressEvent(
             ProgressStage.TERMINAL,
@@ -264,6 +270,21 @@ class ExperimentalAgentRunner:
         )
         trace.event(event, duration)
         return verification.passed, (start_event, event)
+
+    @staticmethod
+    def _recovery_instruction(task: str, action: MobileActionName) -> str:
+        if action is MobileActionName.CLICK:
+            recovery = (
+                "The prior grounded click caused no visible screen change. "
+                "Use press_back as the next recovery action; do not click again."
+            )
+        else:
+            recovery = (
+                f"The prior {action.value} action caused no visible screen change. "
+                "Click a visible on-screen navigation control that exits or goes back. "
+                "You MUST output click and must not repeat the prior action."
+            )
+        return f"{recovery}\nAfter recovery continue the original task: {task}"
 
     @staticmethod
     def _frame_changed(before, after) -> bool:
