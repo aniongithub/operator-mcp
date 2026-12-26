@@ -37,11 +37,12 @@ class FailingRunner:
 def test_repl_waits_for_commands_streams_progress_and_returns_to_prompt() -> None:
     runner = RecordingRunner()
     output = StringIO()
+    task = "open youtube and search for <foo>"
 
-    result = run_repl(runner, StringIO("open settings\nexit\n"), output)
+    result = run_repl(runner, StringIO(f"{task}\nexit\n"), output)
 
     assert result == 0
-    assert runner.commands == ["open settings"]
+    assert runner.commands == [task]
     rendered = output.getvalue()
     assert "[received:succeeded] Command accepted." in rendered
     assert "[terminal:succeeded] Command complete." in rendered
@@ -52,7 +53,7 @@ def test_repl_waits_for_commands_streams_progress_and_returns_to_prompt() -> Non
 def test_unavailable_runner_reports_each_unimplemented_stage_honestly() -> None:
     runner = UnavailableCommandRunner(NanoKvmConnectionConfig())
 
-    events = tuple(runner.run("open settings"))
+    events = tuple(runner.run("open youtube and search for <foo>"))
 
     assert tuple(event.stage for event in events) == tuple(ProgressStage)
     assert events[0].status is ProgressStatus.SUCCEEDED

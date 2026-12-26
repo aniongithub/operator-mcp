@@ -19,8 +19,12 @@ VS Code launch configurations use the devcontainer interpreter to start the
 interactive harness, inspect the local connection configuration, run focused
 harness tests, or run the full suite. Launching the harness starts a persistent
 terminal prompt that accepts one natural-language command at a time and streams
-structured progress events before returning to the prompt. `exit` and `quit`
-stop it cleanly. Until frame acquisition, UI-TARS inference, NanoKVM transport,
+structured progress events before returning to the prompt. For example, `open
+youtube and search for <foo>` is passed unchanged as one opaque task. The harness
+does not parse it into a hard-coded YouTube workflow; once the execution pieces
+exist, UI-TARS `MOBILE_USE` will observe the screen and choose each action
+dynamically. `exit` and `quit` stop the prompt cleanly. Until frame acquisition,
+UI-TARS inference, NanoKVM transport,
 device actions, and verification are implemented, the placeholder runner marks
 those stages unavailable and terminates each command as failed rather than
 faking success.
