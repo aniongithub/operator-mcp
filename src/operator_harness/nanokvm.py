@@ -296,8 +296,8 @@ class NanoKvmSession:
     def _move_relative(self, delta_x: int, delta_y: int, buttons: int = 0) -> None:
         remaining_x, remaining_y = delta_x, delta_y
         while remaining_x or remaining_y:
-            step_x = max(-127, min(127, remaining_x))
-            step_y = max(-127, min(127, remaining_y))
+            step_x = max(-8, min(8, remaining_x))
+            step_y = max(-8, min(8, remaining_y))
             self._send_mouse(buttons, step_x, step_y, 0)
             remaining_x -= step_x
             remaining_y -= step_y

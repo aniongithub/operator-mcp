@@ -1,8 +1,11 @@
 """Measured observe/infer/act/verify command runners."""
 
 from collections.abc import Callable, Iterable
+from io import BytesIO
 from pathlib import Path
 import time
+
+from PIL import Image, ImageChops, ImageStat, UnidentifiedImageError
 
 from operator_harness.action_parser import parse_mobile_use_response
 from operator_harness.config import ModelServiceConfig, NanoKvmConnectionConfig
@@ -135,7 +138,7 @@ class ExperimentalAgentRunner:
                 f"Step {step}: validating action.",
                 trace,
             )
-            parsed = parse_mobile_use_response(response)
+            parsed = parse_mobile_use_response(response, frame.size)
             trace.action(parsed.action)
             duration = (time.perf_counter() - started) * 1000
             event = self._timed_event(
@@ -160,6 +163,7 @@ class ExperimentalAgentRunner:
                 history.append("finished was not visibly verified")
                 continue
 
+            before_action_frame = frame
             started = time.perf_counter()
             yield self._start_event(
                 ProgressStage.ACT,
@@ -200,10 +204,14 @@ class ExperimentalAgentRunner:
             yield from events
             verified, events = self._verify(model, command, frame, trace, step)
             yield from events
-            if verified:
-                yield self._terminal_success(trace, step)
-                return
-            history.append(f"step {step}: {parsed.action.name.value}; not yet verified")
+            changed = self._frame_changed(before_action_frame, frame)
+            change_note = "screen changed" if changed else "no visible screen change"
+            verification_note = "verifier saw possible completion" if verified else "not yet verified"
+            history.append(
+                f"step {step}: {parsed.action.name.value}; {change_note}; "
+                f"{verification_note}; continue until the model emits finished and "
+                "final verification passes"
+            )
 
         event = ProgressEvent(
             ProgressStage.TERMINAL,
@@ -256,6 +264,19 @@ class ExperimentalAgentRunner:
         )
         trace.event(event, duration)
         return verification.passed, (start_event, event)
+
+    @staticmethod
+    def _frame_changed(before, after) -> bool:
+        try:
+            with Image.open(BytesIO(before.data)).convert("RGB") as before_image:
+                with Image.open(BytesIO(after.data)).convert("RGB") as after_image:
+                    if before_image.size != after_image.size:
+                        return True
+                    difference = ImageChops.difference(before_image, after_image)
+                    mean = ImageStat.Stat(difference).mean
+                    return sum(mean) / len(mean) >= 1.0
+        except UnidentifiedImageError:
+            return before.data != after.data
 
     @staticmethod
     def _execute_action(device: NanoKvmSession, action: DeviceAction) -> None:

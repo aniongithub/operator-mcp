@@ -27,11 +27,18 @@ NanoKVM MCP is explicitly out of scope. Normal runs are vision-only: ADB is not
 an observation, action, verification, or fallback path, and ADB-derived data
 never enters model context or determines production success.
 
-The devcontainer Compose project declares a GPU-enabled NVIDIA vLLM service for
-`ByteDance-Seed/UI-TARS-1.5-7B`. It stores artifacts in the host Hugging Face
-cache, exposes port 8000 only on loopback for debugging, and is reached by the
-app at `http://model:8000/v1`. The harness refuses public model URLs so phone
-screenshots cannot be sent to a remote service.
+The devcontainer Compose project declares a one-shot `model-download` service
+and a GPU-enabled NVIDIA vLLM `model` service for
+`ByteDance-Seed/UI-TARS-1.5-7B`. Acquisition resumes into the host directory
+`$HOME/.cache/huggingface`, verifies all seven LFS shard hashes, and writes a
+host-persistent marker. Serving starts only after successful verification, mounts
+the cache read-only, and runs with Hugging Face offline mode. Rebuilding the
+container therefore does not redownload the checkpoint. The app reaches the
+loopback-only service as `http://model:8000/v1`; public model URLs are rejected
+so phone screenshots cannot be sent to a remote service.
+
+Sanitized traces and runtime logs also persist on the host under the repository
+bind mount (`.operator-traces/` and `.operator-vllm.log`) and are git-ignored.
 
 ## Local configuration
 

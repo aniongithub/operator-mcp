@@ -4,6 +4,7 @@ from operator_harness import (
     ActionParseError,
     MobileActionName,
     Point,
+    Size,
     parse_mobile_use_response,
 )
 
@@ -12,6 +13,7 @@ from operator_harness import (
     ("source", "name", "arguments"),
     [
         ("click(point='<point>100 200</point>')", MobileActionName.CLICK, {"point": Point(0.1, 0.2)}),
+        ("click(start_box='(792,1002)')", MobileActionName.CLICK, {"point": Point(0.792, 1.0)}),
         ("long_press(point='<point>300 400</point>')", MobileActionName.LONG_PRESS, {"point": Point(0.3, 0.4)}),
         ("type(content='hello')", MobileActionName.TYPE, {"content": "hello"}),
         ("scroll(point='<point>500 600</point>', direction='down')", MobileActionName.SCROLL, {"point": Point(0.5, 0.6), "direction": "down"}),
@@ -27,6 +29,17 @@ def test_parser_accepts_only_official_mobile_use_actions(source, name, arguments
 
     assert parsed.action.name is name
     assert dict(parsed.action.arguments) == arguments
+
+
+def test_parser_normalizes_model_boxes_against_the_observed_frame() -> None:
+    parsed = parse_mobile_use_response(
+        "Thought: tap\nAction: click(start_box='(960,540)')",
+        Size(width=1920, height=1080),
+    )
+
+    point = parsed.action.arguments["point"]
+    assert point.x == pytest.approx(960 / 1919)
+    assert point.y == pytest.approx(540 / 1079)
 
 
 @pytest.mark.parametrize(

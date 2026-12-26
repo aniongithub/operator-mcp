@@ -25,7 +25,10 @@ press_back()
 finished(content='visible evidence that the task is complete')
 
 Coordinates are integers from 0 to 1000. Choose actions dynamically from the
-current screenshot. Never assume a task-specific workflow.
+current screenshot. Never assume a task-specific workflow. This NanoKVM path
+provides only visible pointer and keyboard HID, so do not use open_app; click a
+visible app icon or launcher control instead. Use finished only when the final
+requested result is visibly present in the screenshot.
 """
 
 
@@ -62,19 +65,25 @@ class LocalUiTarsClient:
 
     def verify(self, task: str, frame: Frame) -> Verification:
         prompt = (
-            "Inspect the mobile screenshot and determine whether the requested task "
-            "is visibly complete. Respond exactly with two lines:\n"
-            "VERIFIED: yes or no\nREASON: concise visible evidence\n"
+            "Inspect only the current mobile screenshot and decide whether every "
+            "requested outcome is visibly complete now. Mere availability of an app, "
+            "icon, search control, or intermediate screen is not completion. For a "
+            "search task, the final screenshot must visibly show the requested query "
+            "and its result page. Respond with yes or no on the first line and concise "
+            "visible evidence on the second line.\n"
             f"Task: {task}"
         )
         response = self._complete(prompt, frame, max_tokens=160)
         lines = [line.strip() for line in response.splitlines() if line.strip()]
-        if len(lines) < 2 or not lines[0].lower().startswith("verified:"):
+        if not lines:
             raise ModelServiceError("verification response has an invalid format")
-        value = lines[0].split(":", 1)[1].strip().lower()
+        first = lines[0].lower()
+        if first.startswith("verified:"):
+            first = first.split(":", 1)[1].strip()
+        value = first.rstrip(".:")
         if value not in {"yes", "no"}:
             raise ModelServiceError("verification response has an invalid result")
-        reason = lines[1].split(":", 1)[-1].strip()
+        reason = lines[1].split(":", 1)[-1].strip() if len(lines) > 1 else "No evidence supplied."
         return Verification(passed=value == "yes", reason=reason)
 
     def healthcheck(self) -> None:

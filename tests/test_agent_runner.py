@@ -44,6 +44,8 @@ class FakeModel:
         self.closed = True
 
     def infer(self, task, frame, history) -> str:
+        if history:
+            return "Thought: the final result is visible\nAction: finished(content='done')"
         return "Thought: tap the visible target\nAction: click(point='<point>500 500</point>')"
 
     def verify(self, task, frame) -> Verification:

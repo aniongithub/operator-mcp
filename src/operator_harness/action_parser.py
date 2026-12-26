@@ -1,13 +1,13 @@
-"""Strict parser for the UI-TARS MOBILE_USE action language."""
+"""Strict parser for UI-TARS output normalized to MOBILE_USE actions."""
 
 import ast
 from dataclasses import dataclass
 import re
 
-from operator_harness.types import DeviceAction, MobileActionName, Point
-
+from operator_harness.types import DeviceAction, MobileActionName, Point, Size
 
 _POINT_PATTERN = re.compile(r"^<point>(\d+)\s+(\d+)</point>$")
+_BOX_PATTERN = re.compile(r"^\(\s*(\d+)\s*,\s*(\d+)\s*\)$")
 
 
 class ActionParseError(ValueError):
@@ -21,7 +21,9 @@ class ParsedModelStep:
     raw_response: str
 
 
-def parse_mobile_use_response(response: str) -> ParsedModelStep:
+def parse_mobile_use_response(
+    response: str, frame_size: Size | None = None
+) -> ParsedModelStep:
     thought_match = re.search(r"Thought:\s*(.*?)\s*Action:", response, re.DOTALL)
     action_match = re.search(r"Action:\s*(.+?)\s*$", response, re.DOTALL)
     if action_match is None:
@@ -50,7 +52,7 @@ def parse_mobile_use_response(response: str) -> ParsedModelStep:
         except (ValueError, SyntaxError) as error:
             raise ActionParseError("UI-TARS action arguments must be literals") from error
 
-    normalized = _normalize_arguments(name, arguments)
+    normalized = _normalize_arguments(name, arguments, frame_size)
     return ParsedModelStep(
         thought=thought_match.group(1).strip() if thought_match else "",
         action=DeviceAction(name=name, arguments=normalized),
@@ -59,29 +61,37 @@ def parse_mobile_use_response(response: str) -> ParsedModelStep:
 
 
 def _normalize_arguments(
-    name: MobileActionName, arguments: dict[str, object]
+    name: MobileActionName,
+    arguments: dict[str, object],
+    frame_size: Size | None,
 ) -> dict[str, object]:
     if name in {MobileActionName.CLICK, MobileActionName.LONG_PRESS}:
-        _require_keys(arguments, {"point"})
-        return {"point": _parse_point(arguments["point"])}
+        point = _point_argument(arguments, "point", "start_box", frame_size)
+        return {"point": point}
     if name is MobileActionName.TYPE:
         _require_keys(arguments, {"content"})
         return {"content": _require_string(arguments["content"], "content")}
     if name is MobileActionName.SCROLL:
-        _require_keys(arguments, {"point", "direction"})
-        direction = _require_string(arguments["direction"], "direction")
+        direction = _require_string(arguments.get("direction"), "direction")
         if direction not in {"up", "down", "left", "right"}:
             raise ActionParseError("scroll direction is invalid")
-        return {"point": _parse_point(arguments["point"]), "direction": direction}
+        point = _point_argument(
+            arguments, "point", "start_box", frame_size, optional=True
+        )
+        return {"point": point or Point(0.5, 0.5), "direction": direction}
     if name is MobileActionName.OPEN_APP:
         _require_keys(arguments, {"app_name"})
         return {"app_name": _require_string(arguments["app_name"], "app_name")}
     if name is MobileActionName.DRAG:
-        _require_keys(arguments, {"start_point", "end_point"})
-        return {
-            "start_point": _parse_point(arguments["start_point"]),
-            "end_point": _parse_point(arguments["end_point"]),
-        }
+        if set(arguments) == {"start_point", "end_point"}:
+            start = _parse_point(arguments["start_point"], None)
+            end = _parse_point(arguments["end_point"], None)
+        elif set(arguments) == {"start_box", "end_box"}:
+            start = _parse_point(arguments["start_box"], frame_size)
+            end = _parse_point(arguments["end_box"], frame_size)
+        else:
+            raise ActionParseError("drag arguments do not match a supported schema")
+        return {"start_point": start, "end_point": end}
     if name in {MobileActionName.PRESS_HOME, MobileActionName.PRESS_BACK}:
         _require_keys(arguments, set())
         return {}
@@ -91,16 +101,47 @@ def _normalize_arguments(
     raise ActionParseError("unsupported MOBILE_USE action")
 
 
-def _parse_point(value: object) -> Point:
+def _point_argument(
+    arguments: dict[str, object],
+    canonical: str,
+    model_alias: str,
+    frame_size: Size | None,
+    optional: bool = False,
+) -> Point | None:
+    allowed = {canonical, model_alias}
+    unexpected = set(arguments) - allowed - ({"direction"} if optional else set())
+    present = [name for name in allowed if name in arguments]
+    if unexpected or len(present) > 1 or (not optional and len(present) != 1):
+        raise ActionParseError("point arguments do not match a supported schema")
+    if not present:
+        return None
+    return _parse_point(arguments[present[0]], frame_size)
+
+
+def _parse_point(value: object, frame_size: Size | None) -> Point:
     if not isinstance(value, str):
         raise ActionParseError("point must be a UI-TARS point string")
-    match = _POINT_PATTERN.fullmatch(value.strip())
+    text = value.strip()
+    canonical_match = _POINT_PATTERN.fullmatch(text)
+    model_match = _BOX_PATTERN.fullmatch(text)
+    match = canonical_match or model_match
     if match is None:
-        raise ActionParseError("point must use <point>x y</point>")
+        raise ActionParseError("point must use <point>x y</point> or (x,y)")
     x, y = (int(item) for item in match.groups())
-    if not 0 <= x <= 1000 or not 0 <= y <= 1000:
-        raise ActionParseError("point coordinates must be within 0..1000")
-    return Point(x=x / 1000, y=y / 1000)
+    if canonical_match:
+        if not 0 <= x <= 1000 or not 0 <= y <= 1000:
+            raise ActionParseError("canonical point coordinates must be within 0..1000")
+        return Point(x=x / 1000, y=y / 1000)
+    if frame_size is None:
+        if not 0 <= x <= 1050 or not 0 <= y <= 1050:
+            raise ActionParseError("model box coordinates require the observed frame size")
+        return Point(x=min(x, 1000) / 1000, y=min(y, 1000) / 1000)
+    if not 0 <= x <= frame_size.width or not 0 <= y <= frame_size.height:
+        raise ActionParseError("model box coordinates fall outside the observed frame")
+    return Point(
+        x=min(x, frame_size.width - 1) / max(frame_size.width - 1, 1),
+        y=min(y, frame_size.height - 1) / max(frame_size.height - 1, 1),
+    )
 
 
 def _require_keys(arguments: dict[str, object], expected: set[str]) -> None:
