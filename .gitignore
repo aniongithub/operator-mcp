@@ -2,6 +2,9 @@
 secrets.json
 nanokvm.credentials.json
 *.nanokvm-credentials.json
+.operator-inference.log
+.operator-model.log
+.operator-vllm.log
 .operator-traces/
 .pytest_cache/
 .venv/

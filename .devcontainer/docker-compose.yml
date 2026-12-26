@@ -22,27 +22,23 @@ services:
       - inference
     image: nvcr.io/nvidia/vllm:26.01-py3
     command:
-      - vllm
-      - serve
-      - ByteDance-Seed/UI-TARS-1.5-7B
-      - --served-model-name
-      - ui-tars
-      - --host
-      - 127.0.0.1
-      - --port
-      - "8000"
-      - --max-model-len
-      - "32768"
-      - --gpu-memory-utilization
-      - "0.90"
-      - --limit-mm-per-prompt
-      - '{"image": 5, "video": 0}'
+      - bash
+      - -c
+      - |
+        set -o pipefail
+        vllm serve ByteDance-Seed/UI-TARS-1.5-7B \
+          --served-model-name ui-tars \
+          --host 127.0.0.1 \
+          --port 8000 \
+          --max-model-len 32768 \
+          --gpu-memory-utilization 0.90 \
+          --limit-mm-per-prompt '{"image": 5, "video": 0}' \
+          2>&1 | tee /workspaces/operator/.operator-vllm.log
     gpus: all
     ipc: host
     network_mode: host
     init: true
     restart: unless-stopped
-    user: "${LOCAL_UID:-1000}:${LOCAL_GID:-1000}"
     environment:
       HF_HOME: /models
       TRANSFORMERS_CACHE: /models/hub
@@ -50,6 +46,10 @@ services:
       - type: bind
         source: ${HOME}/.cache/huggingface
         target: /models
+      - type: bind
+        source: ..
+        target: /workspaces/operator
+        consistency: cached
     healthcheck:
       test:
         - CMD

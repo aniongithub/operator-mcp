@@ -10,5 +10,7 @@
   ],
   "workspaceFolder": "/workspaces/operator",
   "initializeCommand": "bash .devcontainer/init.sh",
+  "remoteUser": "root",
+  "updateRemoteUserUID": false,
   "shutdownAction": "stopCompose"
 }
