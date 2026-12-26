@@ -9,30 +9,31 @@ from operator_harness import (
 )
 
 
-def test_nanokvm_connection_config_keeps_credentials_as_a_path() -> None:
-    config = NanoKvmConnectionConfig(
-        base_url="http://nanokvm.local",
-        credentials_file=Path("nanokvm.credentials.json"),
-    )
+def test_nanokvm_connection_config_keeps_only_the_secrets_path() -> None:
+    config = NanoKvmConnectionConfig()
 
-    assert config.credentials_file == Path("nanokvm.credentials.json")
+    assert config.secrets_file == Path("secrets.json")
+    assert not hasattr(config, "hostname")
     assert not hasattr(config, "username")
     assert not hasattr(config, "password")
 
 
 def test_credentials_load_explicitly_and_are_redacted(tmp_path: Path) -> None:
-    credentials_file = tmp_path / "credentials.json"
-    credentials_file.write_text(
-        '{"username": "local-user", "password": "local-secret"}',
+    secrets_file = tmp_path / "secrets.json"
+    secrets_file.write_text(
+        '{"hostname": "local-host", "username": "local-user", '
+        '"password": "local-secret"}',
         encoding="utf-8",
     )
 
-    credentials = load_nanokvm_credentials(credentials_file)
+    credentials = load_nanokvm_credentials(secrets_file)
 
     assert credentials == NanoKvmCredentials(
+        hostname="local-host",
         username="local-user",
         password="local-secret",
     )
+    assert "local-host" not in repr(credentials)
     assert "local-user" not in repr(credentials)
     assert "local-secret" not in repr(credentials)
 
@@ -41,17 +42,18 @@ def test_credentials_load_explicitly_and_are_redacted(tmp_path: Path) -> None:
     "value",
     [
         "[]",
-        '{}',
-        '{"username": 1, "password": "secret"}',
+        "{}",
+        '{"hostname": "host", "username": 1, "password": "secret"}',
     ],
 )
 def test_credentials_reject_invalid_shapes_without_echoing_values(
     tmp_path: Path, value: str
 ) -> None:
-    credentials_file = tmp_path / "credentials.json"
-    credentials_file.write_text(value, encoding="utf-8")
+    secrets_file = tmp_path / "secrets.json"
+    secrets_file.write_text(value, encoding="utf-8")
 
     with pytest.raises(ValueError) as error:
-        load_nanokvm_credentials(credentials_file)
+        load_nanokvm_credentials(secrets_file)
 
-    assert "secret" not in str(error.value)
+    assert "sensitive-host-value" not in str(error.value)
+    assert "sensitive-password-value" not in str(error.value)

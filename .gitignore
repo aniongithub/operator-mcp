@@ -1,4 +1,5 @@
 .devcontainer/docker-compose.worktree.yml
+secrets.json
 nanokvm.credentials.json
 *.nanokvm-credentials.json
 .pytest_cache/
@@ -6,3 +7,4 @@ nanokvm.credentials.json
 __pycache__/
 *.py[cod]
 dist/
+secrets.json

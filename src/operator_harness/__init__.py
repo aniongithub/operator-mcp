@@ -7,12 +7,15 @@ from operator_harness.config import (
 )
 from operator_harness.contracts import (
     AgentLoop,
+    CommandRunner,
     Device,
     FrameSource,
     Geometry,
     ModelClient,
     Verifier,
 )
+from operator_harness.repl import run_repl
+from operator_harness.runner import UnavailableCommandRunner
 from operator_harness.types import (
     DeviceAction,
     Frame,
@@ -21,6 +24,9 @@ from operator_harness.types import (
     ModelRequest,
     ModelResponse,
     Point,
+    ProgressEvent,
+    ProgressStage,
+    ProgressStatus,
     RunResult,
     Size,
     UiTarsProfile,
@@ -29,6 +35,7 @@ from operator_harness.types import (
 
 __all__ = [
     "AgentLoop",
+    "CommandRunner",
     "Device",
     "DeviceAction",
     "Frame",
@@ -42,10 +49,15 @@ __all__ = [
     "NanoKvmConnectionConfig",
     "NanoKvmCredentials",
     "Point",
+    "ProgressEvent",
+    "ProgressStage",
+    "ProgressStatus",
     "RunResult",
     "Size",
     "UiTarsProfile",
+    "UnavailableCommandRunner",
     "VerificationResult",
     "Verifier",
     "load_nanokvm_credentials",
+    "run_repl",
 ]

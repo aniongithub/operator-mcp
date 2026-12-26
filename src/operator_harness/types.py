@@ -22,6 +22,39 @@ class MobileActionName(StrEnum):
     FINISHED = "finished"
 
 
+class ProgressStage(StrEnum):
+    RECEIVED = "received"
+    CONNECTION = "connection"
+    FRAME = "frame"
+    MODEL = "model"
+    DEVICE = "device"
+    VERIFICATION = "verification"
+    TERMINAL = "terminal"
+
+
+class ProgressStatus(StrEnum):
+    STARTED = "started"
+    SUCCEEDED = "succeeded"
+    UNAVAILABLE = "unavailable"
+    FAILED = "failed"
+
+
+@dataclass(frozen=True, slots=True)
+class ProgressEvent:
+    stage: ProgressStage
+    status: ProgressStatus
+    message: str
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "stage", ProgressStage(self.stage))
+        object.__setattr__(self, "status", ProgressStatus(self.status))
+        if not self.message.strip():
+            raise ValueError("progress event message must not be empty")
+
+    def render(self) -> str:
+        return f"[{self.stage.value}:{self.status.value}] {self.message}"
+
+
 @dataclass(frozen=True, slots=True)
 class Size:
     width: int

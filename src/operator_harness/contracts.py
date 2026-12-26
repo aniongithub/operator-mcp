@@ -1,5 +1,6 @@
 """Composable seams for operator experiments."""
 
+from collections.abc import Iterable
 from typing import Protocol, runtime_checkable
 
 from operator_harness.types import (
@@ -8,6 +9,7 @@ from operator_harness.types import (
     ModelRequest,
     ModelResponse,
     Point,
+    ProgressEvent,
     RunResult,
     Size,
     VerificationResult,
@@ -48,3 +50,9 @@ class Verifier(Protocol):
 class AgentLoop(Protocol):
     def run(self, task: str) -> RunResult:
         """Run an experiment-specific orchestration policy."""
+
+
+@runtime_checkable
+class CommandRunner(Protocol):
+    def run(self, command: str) -> Iterable[ProgressEvent]:
+        """Execute one command while yielding ordered progress events."""

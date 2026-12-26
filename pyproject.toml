@@ -12,6 +12,9 @@ license = "MIT"
 authors = [{ name = "aniongithub" }]
 dependencies = []
 
+[project.scripts]
+operator-harness = "operator_harness.cli:main"
+
 [dependency-groups]
 dev = [
     "pytest>=8.3,<9",

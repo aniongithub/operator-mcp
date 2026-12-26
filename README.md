@@ -8,11 +8,26 @@ The selected interactive path will connect to NanoKVM directly: HTTP is used
 for login, followed by persistent MJPEG and WebSocket transports. NanoKVM MCP
 is explicitly out of scope for this path.
 
-NanoKVM credentials belong in a local `nanokvm.credentials.json` file with
-`username` and `password` string fields. That file and common alternate names
-are git-ignored. Code must keep only its path in ordinary configuration and call
-`load_nanokvm_credentials` at connection establishment; credentials must never
-enter model requests, logs, traces, fixtures, or external services.
+NanoKVM connection values belong in the repository-root `secrets.json` file
+with `hostname`, `username`, and `password` string fields. That exact file is
+git-ignored. Code keeps only its path in ordinary configuration and calls
+`load_nanokvm_credentials` only when connection establishment is explicitly
+requested; loaded values must never enter model requests, logs, traces,
+fixtures, or external services.
+
+VS Code launch configurations use the devcontainer interpreter to start the
+interactive harness, inspect the local connection configuration, run focused
+harness tests, or run the full suite. Launching the harness starts a persistent
+terminal prompt that accepts one natural-language command at a time and streams
+structured progress events before returning to the prompt. `exit` and `quit`
+stop it cleanly. Until frame acquisition, UI-TARS inference, NanoKVM transport,
+device actions, and verification are implemented, the placeholder runner marks
+those stages unavailable and terminates each command as failed rather than
+faking success.
+
+The launch configurations pass only the `secrets.json` path. The interactive
+placeholder never loads it. The explicit inspection command loads the file,
+emits no values, and makes no network connection.
 
 The model-facing contract explicitly targets the UI-TARS `MOBILE_USE` profile.
 Its accepted action vocabulary is `click`, `long_press`, `type`, `scroll`,
