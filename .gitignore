@@ -1,0 +1,8 @@
+.devcontainer/docker-compose.worktree.yml
+nanokvm.credentials.json
+*.nanokvm-credentials.json
+.pytest_cache/
+.venv/
+__pycache__/
+*.py[cod]
+dist/
