@@ -53,6 +53,35 @@ class FakeModel:
         return Verification(passed=True, reason="target is visible")
 
 
+def test_open_app_uses_visible_keyboard_focus() -> None:
+    class FocusDevice:
+        def __init__(self) -> None:
+            self.keys = []
+            self.home = False
+
+        def press_home(self) -> None:
+            self.home = True
+
+        def _tap_key(self, code: int) -> None:
+            self.keys.append(code)
+
+        def next_frame(self) -> Frame:
+            return Frame(data=b"frame", size=Size(1, 1), media_type="image/jpeg")
+
+    class FocusModel:
+        def __init__(self) -> None:
+            self.labels = iter(("Gmail", "YouTube"))
+
+        def identify_focused_control(self, frame: Frame) -> str:
+            return next(self.labels)
+
+    device = FocusDevice()
+    ExperimentalAgentRunner._open_app_by_focus(device, FocusModel(), "YouTube")
+
+    assert device.home is True
+    assert device.keys == [0x2B, 0x2B, 0x28]
+
+
 def test_recovery_instruction_changes_ineffective_action_kind() -> None:
     click_recovery = ExperimentalAgentRunner._recovery_instruction(
         "task", MobileActionName.CLICK

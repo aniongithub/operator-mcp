@@ -24,6 +24,8 @@ class TraceRecorder:
         directory.mkdir(parents=True, exist_ok=True)
         self.trace_id = uuid4().hex
         self.path = directory / f"{self.trace_id}.jsonl"
+        self._evidence_directory = directory / "evidence" / self.trace_id
+        self._before_saved = False
         self._file = self.path.open("x", encoding="utf-8")
         header = TraceHeader(
             trace_version=1,
@@ -46,6 +48,12 @@ class TraceRecorder:
         )
 
     def frame(self, frame: Frame, role: str) -> None:
+        evidence_path = None
+        if role == "observe" and not self._before_saved:
+            evidence_path = self._save_evidence(frame, "before.jpg")
+            self._before_saved = True
+        elif role == "re-observe":
+            evidence_path = self._save_evidence(frame, "after.jpg")
         self._write(
             {
                 "kind": "frame",
@@ -54,6 +62,7 @@ class TraceRecorder:
                 "width": frame.size.width,
                 "height": frame.size.height,
                 "media_type": frame.media_type,
+                "evidence": evidence_path,
                 "at": time.time(),
             }
         )
@@ -82,6 +91,12 @@ class TraceRecorder:
     def close(self) -> None:
         if not self._file.closed:
             self._file.close()
+
+    def _save_evidence(self, frame: Frame, name: str) -> str:
+        self._evidence_directory.mkdir(parents=True, exist_ok=True)
+        path = self._evidence_directory / name
+        path.write_bytes(frame.data)
+        return str(path)
 
     def _write(self, value: dict[str, object]) -> None:
         self._file.write(json.dumps(value, separators=(",", ":"), sort_keys=True) + "\n")

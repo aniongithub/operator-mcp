@@ -5,6 +5,7 @@ nanokvm.credentials.json
 .operator-inference.log
 .operator-model.log
 .operator-vllm.log
+.operator-evaluation/
 .operator-traces/
 .pytest_cache/
 .venv/

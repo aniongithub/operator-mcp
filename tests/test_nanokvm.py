@@ -32,6 +32,18 @@ def test_password_encoding_matches_nanokvm_openssl_format() -> None:
     assert unpad(cipher.decrypt(encrypted), AES.block_size) == b"private-password"
 
 
+def test_press_home_uses_bottom_left_relative_hot_corner() -> None:
+    session = NanoKvmSession(NanoKvmConnectionConfig())
+    socket = FakeWebSocket()
+    session._ws = socket
+
+    session.press_home()
+
+    assert len(socket.reports) == 36
+    assert socket.reports[:6] == [bytes((2, 0, 127, 129, 0))] * 6
+    assert socket.reports[6:] == [bytes((2, 0, 129, 127, 0))] * 30
+
+
 def test_relative_pointer_calibrates_then_clicks() -> None:
     session = NanoKvmSession(NanoKvmConnectionConfig())
     socket = FakeWebSocket()

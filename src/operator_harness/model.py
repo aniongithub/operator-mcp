@@ -25,9 +25,11 @@ press_back()
 finished(content='visible evidence that the task is complete')
 
 Coordinates are integers from 0 to 1000. Choose actions dynamically from the
-current screenshot. Never assume a task-specific workflow. This NanoKVM path
-provides only visible pointer and keyboard HID, so do not use open_app; click a
-visible app icon or launcher control instead. If the history says an action
+current screenshot. Never assume a task-specific workflow. The open_app action
+is implemented through visible keyboard-focus navigation. When the current
+screen is Home or an app launcher, you MUST use open_app(app_name='...') to
+launch an app; do not click app icons. Use click for in-app controls. If the
+history says an action
 caused no visible screen change, do not repeat that action; choose a different
 visible navigation action such as press_back or a grounded click. Use finished
 only when the final requested result is visibly present in the screenshot.
@@ -87,6 +89,14 @@ class LocalUiTarsClient:
             raise ModelServiceError("verification response has an invalid result")
         reason = lines[1].split(":", 1)[-1].strip() if len(lines) > 1 else "No evidence supplied."
         return Verification(passed=value == "yes", reason=reason)
+
+    def identify_focused_control(self, frame: Frame) -> str:
+        prompt = (
+            "Identify the currently keyboard-focused app or control from the "
+            "visible focus highlight. Reply with a short name only, or NONE if "
+            "no focus is visible."
+        )
+        return self._complete(prompt, frame, max_tokens=24).strip()
 
     def healthcheck(self) -> None:
         try:

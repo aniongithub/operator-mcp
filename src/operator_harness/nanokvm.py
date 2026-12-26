@@ -259,7 +259,12 @@ class NanoKvmSession:
             time.sleep(0.03)
 
     def press_home(self) -> None:
-        self._tap_key(0x4A)
+        for _ in range(6):
+            self._send_mouse(0, 127, -127, 0)
+        time.sleep(0.1)
+        for _ in range(30):
+            self._send_mouse(0, -127, 127, 0)
+        time.sleep(0.5)
 
     def press_back(self) -> None:
         self._tap_key(0x29)
@@ -284,7 +289,7 @@ class NanoKvmSession:
         for _ in range(math.ceil(max(width, height) / 127) + 2):
             self._send_mouse(0, -127, -127, 0)
         target_x, target_y = self._point_pixels(point)
-        self._move_relative(target_x, target_y)
+        self._move_relative(round(target_x * 0.5), round(target_y * 0.5))
 
     def _point_pixels(self, point: Point) -> tuple[int, int]:
         if self._frame_size is None:

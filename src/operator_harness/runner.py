@@ -171,7 +171,7 @@ class ExperimentalAgentRunner:
                 f"Step {step}: executing {parsed.action.name.value}.",
                 trace,
             )
-            self._execute_action(device, parsed.action)
+            self._execute_action(device, model, parsed.action)
             duration = (time.perf_counter() - started) * 1000
             event = self._timed_event(
                 ProgressStage.ACT,
@@ -300,7 +300,30 @@ class ExperimentalAgentRunner:
             return before.data != after.data
 
     @staticmethod
-    def _execute_action(device: NanoKvmSession, action: DeviceAction) -> None:
+    def _open_app_by_focus(
+        device: NanoKvmSession,
+        model: LocalUiTarsClient,
+        app_name: str,
+    ) -> None:
+        device.press_home()
+        time.sleep(1.0)
+        target = app_name.casefold()
+        for _ in range(16):
+            device._tap_key(0x2B)
+            time.sleep(0.5)
+            frame = device.next_frame()
+            focused = model.identify_focused_control(frame)
+            if target in focused.casefold():
+                device._tap_key(0x28)
+                return
+        raise RuntimeError(f"app was not found in visible keyboard focus: {app_name}")
+
+    def _execute_action(
+        self,
+        device: NanoKvmSession,
+        model: LocalUiTarsClient,
+        action: DeviceAction,
+    ) -> None:
         arguments = action.arguments
         if action.name is MobileActionName.CLICK:
             device.click(arguments["point"])
@@ -311,7 +334,7 @@ class ExperimentalAgentRunner:
         elif action.name is MobileActionName.SCROLL:
             device.scroll(arguments["point"], arguments["direction"])
         elif action.name is MobileActionName.OPEN_APP:
-            device.open_app(arguments["app_name"])
+            self._open_app_by_focus(device, model, arguments["app_name"])
         elif action.name is MobileActionName.DRAG:
             device.drag(arguments["start_point"], arguments["end_point"])
         elif action.name is MobileActionName.PRESS_HOME:
