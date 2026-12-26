@@ -1,13 +1,311 @@
-"""Explicit runner implementations for the experimental command boundary."""
+"""Measured observe/infer/act/verify command runners."""
 
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
+from pathlib import Path
+import time
 
-from operator_harness.config import NanoKvmConnectionConfig
-from operator_harness.types import ProgressEvent, ProgressStage, ProgressStatus
+from operator_harness.action_parser import parse_mobile_use_response
+from operator_harness.config import ModelServiceConfig, NanoKvmConnectionConfig
+from operator_harness.model import LocalUiTarsClient
+from operator_harness.nanokvm import NanoKvmSession
+from operator_harness.trace import TraceRecorder
+from operator_harness.types import (
+    DeviceAction,
+    MobileActionName,
+    ProgressEvent,
+    ProgressStage,
+    ProgressStatus,
+)
+
+
+class ExperimentalAgentRunner:
+    def __init__(
+        self,
+        connection: NanoKvmConnectionConfig,
+        model: ModelServiceConfig,
+        max_steps: int = 20,
+        trace_directory: Path = Path(".operator-traces"),
+        device_factory: Callable[[NanoKvmConnectionConfig], NanoKvmSession] = NanoKvmSession,
+        model_factory: Callable[[ModelServiceConfig], LocalUiTarsClient] = LocalUiTarsClient,
+    ) -> None:
+        self._connection_config = connection
+        self._model_config = model
+        self._max_steps = max_steps
+        self._trace_directory = trace_directory
+        self._device_factory = device_factory
+        self._model_factory = model_factory
+        self._device: NanoKvmSession | None = None
+        self._model: LocalUiTarsClient | None = None
+
+    def run(self, command: str) -> Iterable[ProgressEvent]:
+        if not command.strip():
+            raise ValueError("command must not be empty")
+        trace = TraceRecorder(self._trace_directory, command)
+        try:
+            yield from self._run(command, trace)
+        except KeyboardInterrupt:
+            event = ProgressEvent(
+                ProgressStage.TERMINAL,
+                ProgressStatus.CANCELLED,
+                "Command cancelled; the NanoKVM session was closed.",
+            )
+            trace.event(event)
+            self.close()
+            yield event
+        except Exception as error:
+            self.close()
+            event = ProgressEvent(
+                ProgressStage.TERMINAL,
+                ProgressStatus.FAILED,
+                f"Command failed ({type(error).__name__}: {error}).",
+            )
+            trace.event(event)
+            yield event
+        finally:
+            trace.close()
+
+    def close(self) -> None:
+        if self._device is not None:
+            self._device.close()
+        if self._model is not None:
+            self._model.close()
+        self._device = None
+        self._model = None
+
+    def _run(self, command: str, trace: TraceRecorder) -> Iterable[ProgressEvent]:
+        event = ProgressEvent(
+            ProgressStage.RECEIVED,
+            ProgressStatus.SUCCEEDED,
+            f"Command accepted; trace {trace.trace_id}.",
+        )
+        trace.event(event)
+        yield event
+
+        if self._device is None or self._model is None:
+            started = time.perf_counter()
+            yield self._start_event(
+                ProgressStage.CONNECTION,
+                "Establishing local NanoKVM and UI-TARS connections.",
+                trace,
+            )
+            self._device = self._device_factory(self._connection_config)
+            self._device.connect()
+            self._model = self._model_factory(self._model_config)
+            self._model.healthcheck()
+            duration = (time.perf_counter() - started) * 1000
+            event = self._timed_event(
+                ProgressStage.CONNECTION,
+                ProgressStatus.SUCCEEDED,
+                "Connections established",
+                duration,
+            )
+            trace.event(event, duration)
+            yield event
+
+        device = self._device
+        model = self._model
+        history: list[str] = []
+        for step in range(1, self._max_steps + 1):
+            frame, events = self._observe(
+                device, trace, ProgressStage.OBSERVE, "Observed", step
+            )
+            yield from events
+
+            started = time.perf_counter()
+            yield self._start_event(
+                ProgressStage.INFER,
+                f"Step {step}: requesting UI-TARS action.",
+                trace,
+            )
+            response = model.infer(command, frame, tuple(history))
+            trace.model_response(response)
+            duration = (time.perf_counter() - started) * 1000
+            event = self._timed_event(
+                ProgressStage.INFER,
+                ProgressStatus.SUCCEEDED,
+                f"Step {step}: inference completed",
+                duration,
+            )
+            trace.event(event, duration)
+            yield event
+
+            started = time.perf_counter()
+            yield self._start_event(
+                ProgressStage.VALIDATE,
+                f"Step {step}: validating action.",
+                trace,
+            )
+            parsed = parse_mobile_use_response(response)
+            trace.action(parsed.action)
+            duration = (time.perf_counter() - started) * 1000
+            event = self._timed_event(
+                ProgressStage.VALIDATE,
+                ProgressStatus.SUCCEEDED,
+                f"Step {step}: accepted {parsed.action.name.value}",
+                duration,
+            )
+            trace.event(event, duration)
+            yield event
+
+            if parsed.action.name is MobileActionName.FINISHED:
+                frame, events = self._observe(
+                    device, trace, ProgressStage.REOBSERVE, "Re-observed", step
+                )
+                yield from events
+                verified, events = self._verify(model, command, frame, trace, step)
+                yield from events
+                if verified:
+                    yield self._terminal_success(trace, step)
+                    return
+                history.append("finished was not visibly verified")
+                continue
+
+            started = time.perf_counter()
+            yield self._start_event(
+                ProgressStage.ACT,
+                f"Step {step}: executing {parsed.action.name.value}.",
+                trace,
+            )
+            self._execute_action(device, parsed.action)
+            duration = (time.perf_counter() - started) * 1000
+            event = self._timed_event(
+                ProgressStage.ACT,
+                ProgressStatus.SUCCEEDED,
+                f"Step {step}: action executed",
+                duration,
+            )
+            trace.event(event, duration)
+            yield event
+
+            started = time.perf_counter()
+            yield self._start_event(
+                ProgressStage.SETTLE,
+                f"Step {step}: settling UI.",
+                trace,
+            )
+            time.sleep(self._connection_config.settle_seconds)
+            duration = (time.perf_counter() - started) * 1000
+            event = self._timed_event(
+                ProgressStage.SETTLE,
+                ProgressStatus.SUCCEEDED,
+                f"Step {step}: UI settled",
+                duration,
+            )
+            trace.event(event, duration)
+            yield event
+
+            frame, events = self._observe(
+                device, trace, ProgressStage.REOBSERVE, "Re-observed", step
+            )
+            yield from events
+            verified, events = self._verify(model, command, frame, trace, step)
+            yield from events
+            if verified:
+                yield self._terminal_success(trace, step)
+                return
+            history.append(f"step {step}: {parsed.action.name.value}; not yet verified")
+
+        event = ProgressEvent(
+            ProgressStage.TERMINAL,
+            ProgressStatus.FAILED,
+            f"Task was not verified within {self._max_steps} steps.",
+        )
+        trace.event(event)
+        yield event
+
+    def _observe(self, device, trace, stage, verb, step):
+        started = time.perf_counter()
+        start_event = ProgressEvent(
+            stage,
+            ProgressStatus.STARTED,
+            f"Step {step}: capturing frame.",
+        )
+        trace.event(start_event)
+        frame = device.next_frame()
+        trace.frame(frame, stage.value)
+        duration = (time.perf_counter() - started) * 1000
+        event = self._timed_event(
+            stage,
+            ProgressStatus.SUCCEEDED,
+            f"Step {step}: {verb} {frame.size.width}x{frame.size.height} frame",
+            duration,
+        )
+        trace.event(event, duration)
+        return frame, (start_event, event)
+
+    def _verify(self, model, command, frame, trace, step):
+        started = time.perf_counter()
+        start_event = ProgressEvent(
+            ProgressStage.VERIFY,
+            ProgressStatus.STARTED,
+            f"Step {step}: verifying visible outcome.",
+        )
+        trace.event(start_event)
+        verification = model.verify(command, frame)
+        duration = (time.perf_counter() - started) * 1000
+        status = (
+            ProgressStatus.SUCCEEDED
+            if verification.passed
+            else ProgressStatus.FAILED
+        )
+        event = self._timed_event(
+            ProgressStage.VERIFY,
+            status,
+            f"Step {step}: {verification.reason}",
+            duration,
+        )
+        trace.event(event, duration)
+        return verification.passed, (start_event, event)
+
+    @staticmethod
+    def _execute_action(device: NanoKvmSession, action: DeviceAction) -> None:
+        arguments = action.arguments
+        if action.name is MobileActionName.CLICK:
+            device.click(arguments["point"])
+        elif action.name is MobileActionName.LONG_PRESS:
+            device.long_press(arguments["point"])
+        elif action.name is MobileActionName.TYPE:
+            device.type_text(arguments["content"])
+        elif action.name is MobileActionName.SCROLL:
+            device.scroll(arguments["point"], arguments["direction"])
+        elif action.name is MobileActionName.OPEN_APP:
+            device.open_app(arguments["app_name"])
+        elif action.name is MobileActionName.DRAG:
+            device.drag(arguments["start_point"], arguments["end_point"])
+        elif action.name is MobileActionName.PRESS_HOME:
+            device.press_home()
+        elif action.name is MobileActionName.PRESS_BACK:
+            device.press_back()
+        else:
+            raise ValueError("action cannot be executed")
+
+    @staticmethod
+    def _start_event(
+        stage: ProgressStage,
+        message: str,
+        trace: TraceRecorder,
+    ) -> ProgressEvent:
+        event = ProgressEvent(stage, ProgressStatus.STARTED, message)
+        trace.event(event)
+        return event
+
+    @staticmethod
+    def _timed_event(stage, status, message, duration_ms):
+        return ProgressEvent(stage, status, f"{message} ({duration_ms:.1f} ms).")
+
+    @staticmethod
+    def _terminal_success(trace: TraceRecorder, step: int) -> ProgressEvent:
+        event = ProgressEvent(
+            ProgressStage.TERMINAL,
+            ProgressStatus.SUCCEEDED,
+            f"Task visibly verified in {step} steps.",
+        )
+        trace.event(event)
+        return event
 
 
 class UnavailableCommandRunner:
-    """Report the unimplemented stages without pretending a command ran."""
+    """Deterministic test runner for explicitly unavailable implementations."""
 
     def __init__(self, connection: NanoKvmConnectionConfig) -> None:
         self._connection = connection
@@ -15,37 +313,22 @@ class UnavailableCommandRunner:
     def run(self, command: str) -> Iterable[ProgressEvent]:
         if not command.strip():
             raise ValueError("command must not be empty")
-
         yield ProgressEvent(
             ProgressStage.RECEIVED,
             ProgressStatus.SUCCEEDED,
             "Command accepted.",
         )
-        yield ProgressEvent(
-            ProgressStage.CONNECTION,
-            ProgressStatus.UNAVAILABLE,
-            "NanoKVM connection transport is not implemented.",
-        )
-        yield ProgressEvent(
-            ProgressStage.FRAME,
-            ProgressStatus.UNAVAILABLE,
-            "Frame acquisition is not implemented.",
-        )
-        yield ProgressEvent(
-            ProgressStage.MODEL,
-            ProgressStatus.UNAVAILABLE,
-            "UI-TARS MOBILE_USE inference is not implemented.",
-        )
-        yield ProgressEvent(
-            ProgressStage.DEVICE,
-            ProgressStatus.UNAVAILABLE,
-            "Device action execution is not implemented.",
-        )
-        yield ProgressEvent(
-            ProgressStage.VERIFICATION,
-            ProgressStatus.UNAVAILABLE,
-            "Result verification is not implemented.",
-        )
+        for stage, message in (
+            (ProgressStage.CONNECTION, "NanoKVM connection is not implemented."),
+            (ProgressStage.OBSERVE, "Frame acquisition is not implemented."),
+            (ProgressStage.INFER, "UI-TARS inference is not implemented."),
+            (ProgressStage.VALIDATE, "Action validation is not implemented."),
+            (ProgressStage.ACT, "Device action execution is not implemented."),
+            (ProgressStage.SETTLE, "UI settling is not implemented."),
+            (ProgressStage.REOBSERVE, "Post-action observation is not implemented."),
+            (ProgressStage.VERIFY, "Result verification is not implemented."),
+        ):
+            yield ProgressEvent(stage, ProgressStatus.UNAVAILABLE, message)
         yield ProgressEvent(
             ProgressStage.TERMINAL,
             ProgressStatus.FAILED,

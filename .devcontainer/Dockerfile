@@ -9,6 +9,7 @@ RUN apt-get update \
         bash \
         ca-certificates \
         git \
+        libnss-mdns \
         python3 \
         python3-venv \
     && rm -rf /var/lib/apt/lists/*

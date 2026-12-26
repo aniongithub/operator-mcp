@@ -5,6 +5,7 @@ services:
       dockerfile: .devcontainer/Dockerfile
     command: sleep infinity
     init: true
+    network_mode: host
     volumes:
       - type: bind
         source: ..

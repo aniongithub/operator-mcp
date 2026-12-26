@@ -10,7 +10,12 @@ readme = "README.md"
 requires-python = ">=3.12"
 license = "MIT"
 authors = [{ name = "aniongithub" }]
-dependencies = []
+dependencies = [
+    "httpx>=0.28,<1",
+    "pillow>=11,<13",
+    "pycryptodome>=3.21,<4",
+    "websocket-client>=1.8,<2",
+]
 
 [project.scripts]
 operator-harness = "operator_harness.cli:main"

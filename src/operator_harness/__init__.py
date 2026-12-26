@@ -1,6 +1,12 @@
-"""Foundational contracts for the experimental operator harness."""
+"""Experimental UI-TARS mobile operator harness."""
 
+from operator_harness.action_parser import (
+    ActionParseError,
+    ParsedModelStep,
+    parse_mobile_use_response,
+)
 from operator_harness.config import (
+    ModelServiceConfig,
     NanoKvmConnectionConfig,
     NanoKvmCredentials,
     load_nanokvm_credentials,
@@ -14,8 +20,11 @@ from operator_harness.contracts import (
     ModelClient,
     Verifier,
 )
+from operator_harness.model import LocalUiTarsClient, ModelServiceError, Verification
+from operator_harness.nanokvm import NanoKvmError, NanoKvmSession
 from operator_harness.repl import run_repl
-from operator_harness.runner import UnavailableCommandRunner
+from operator_harness.runner import ExperimentalAgentRunner, UnavailableCommandRunner
+from operator_harness.trace import TraceRecorder
 from operator_harness.types import (
     DeviceAction,
     Frame,
@@ -34,30 +43,41 @@ from operator_harness.types import (
 )
 
 __all__ = [
+    "ActionParseError",
     "AgentLoop",
     "CommandRunner",
     "Device",
     "DeviceAction",
+    "ExperimentalAgentRunner",
     "Frame",
     "FrameSource",
     "Geometry",
     "HarnessConfig",
+    "LocalUiTarsClient",
     "MobileActionName",
     "ModelClient",
     "ModelRequest",
     "ModelResponse",
+    "ModelServiceConfig",
+    "ModelServiceError",
     "NanoKvmConnectionConfig",
     "NanoKvmCredentials",
+    "NanoKvmError",
+    "NanoKvmSession",
+    "ParsedModelStep",
     "Point",
     "ProgressEvent",
     "ProgressStage",
     "ProgressStatus",
     "RunResult",
     "Size",
+    "TraceRecorder",
     "UiTarsProfile",
     "UnavailableCommandRunner",
+    "Verification",
     "VerificationResult",
     "Verifier",
     "load_nanokvm_credentials",
+    "parse_mobile_use_response",
     "run_repl",
 ]

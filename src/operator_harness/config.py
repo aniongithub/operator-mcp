@@ -1,9 +1,12 @@
 """Configuration boundaries for local experimental harness connections."""
 
 from dataclasses import dataclass, field as dataclass_field
+import ipaddress
 import json
+import os
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlparse
 
 
 @dataclass(frozen=True, slots=True)
@@ -24,9 +27,57 @@ class NanoKvmCredentials:
 @dataclass(frozen=True, slots=True)
 class NanoKvmConnectionConfig:
     secrets_file: Path = Path("secrets.json")
+    connect_timeout_seconds: float = 10.0
+    frame_timeout_seconds: float = 15.0
+    settle_seconds: float = 1.0
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "secrets_file", Path(self.secrets_file))
+        if self.connect_timeout_seconds <= 0 or self.frame_timeout_seconds <= 0:
+            raise ValueError("NanoKVM timeouts must be positive")
+        if self.settle_seconds < 0:
+            raise ValueError("settle_seconds must not be negative")
+
+
+@dataclass(frozen=True, slots=True)
+class ModelServiceConfig:
+    base_url: str = "http://localhost:8000/v1"
+    model: str = "ui-tars"
+    api_key: str = dataclass_field(default="local", repr=False)
+    timeout_seconds: float = 120.0
+
+    def __post_init__(self) -> None:
+        if not self.base_url.startswith(("http://", "https://")):
+            raise ValueError("model base_url must use HTTP or HTTPS")
+        hostname = urlparse(self.base_url).hostname
+        if hostname is None or not _is_local_model_host(hostname):
+            raise ValueError("model base_url must resolve to a local or private host")
+        if not self.model.strip():
+            raise ValueError("model must not be empty")
+        if self.timeout_seconds <= 0:
+            raise ValueError("model timeout must be positive")
+
+    @classmethod
+    def from_environment(cls) -> "ModelServiceConfig":
+        return cls(
+            base_url=os.environ.get(
+                "UI_TARS_BASE_URL",
+                "http://localhost:8000/v1",
+            ).rstrip("/"),
+            model=os.environ.get("UI_TARS_MODEL", "ui-tars"),
+            api_key=os.environ.get("UI_TARS_API_KEY", "local"),
+            timeout_seconds=float(os.environ.get("UI_TARS_TIMEOUT_SECONDS", "120")),
+        )
+
+
+def _is_local_model_host(hostname: str) -> bool:
+    if hostname in {"localhost", "host.docker.internal"}:
+        return True
+    try:
+        address = ipaddress.ip_address(hostname)
+    except ValueError:
+        return hostname.endswith(".local")
+    return address.is_loopback or address.is_private or address.is_link_local
 
 
 def load_nanokvm_credentials(path: Path) -> NanoKvmCredentials:

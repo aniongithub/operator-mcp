@@ -3,10 +3,16 @@ from pathlib import Path
 import pytest
 
 from operator_harness import (
+    ModelServiceConfig,
     NanoKvmConnectionConfig,
     NanoKvmCredentials,
     load_nanokvm_credentials,
 )
+
+
+def test_model_service_rejects_public_hosts() -> None:
+    with pytest.raises(ValueError):
+        ModelServiceConfig(base_url="https://example.com/v1")
 
 
 def test_nanokvm_connection_config_keeps_only_the_secrets_path() -> None:

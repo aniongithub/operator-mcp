@@ -25,10 +25,13 @@ class MobileActionName(StrEnum):
 class ProgressStage(StrEnum):
     RECEIVED = "received"
     CONNECTION = "connection"
-    FRAME = "frame"
-    MODEL = "model"
-    DEVICE = "device"
-    VERIFICATION = "verification"
+    OBSERVE = "observe"
+    INFER = "infer"
+    VALIDATE = "validate"
+    ACT = "act"
+    SETTLE = "settle"
+    REOBSERVE = "re-observe"
+    VERIFY = "verify"
     TERMINAL = "terminal"
 
 
@@ -37,6 +40,7 @@ class ProgressStatus(StrEnum):
     SUCCEEDED = "succeeded"
     UNAVAILABLE = "unavailable"
     FAILED = "failed"
+    CANCELLED = "cancelled"
 
 
 @dataclass(frozen=True, slots=True)

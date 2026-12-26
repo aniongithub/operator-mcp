@@ -2,6 +2,7 @@
 secrets.json
 nanokvm.credentials.json
 *.nanokvm-credentials.json
+.operator-traces/
 .pytest_cache/
 .venv/
 __pycache__/

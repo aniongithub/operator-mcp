@@ -11,7 +11,9 @@
       "args": [
         "repl",
         "--secrets-file",
-        "${workspaceFolder}/secrets.json"
+        "${workspaceFolder}/secrets.json",
+        "--trace-directory",
+        "${workspaceFolder}/.operator-traces"
       ],
       "console": "integratedTerminal",
       "justMyCode": true

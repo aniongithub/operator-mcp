@@ -1,63 +1,82 @@
 # Experimental Python Operator Harness
 
-This repository contains a deliberately small, pure-Python scratch harness for
-testing operator-loop ideas. It is not a generic agent runtime and does not yet
-control a phone, connect to NanoKVM, download models, or start vLLM.
+This repository is a focused pure-Python experiment for deriving the eventual
+Chassis mobile-operator contracts. It is not a parallel generic runtime.
 
-The selected interactive path will connect to NanoKVM directly: HTTP is used
-for login, followed by persistent MJPEG and WebSocket transports. NanoKVM MCP
-is explicitly out of scope for this path.
+The harness accepts opaque natural-language tasks such as `open youtube and
+search for <foo>`. It does not encode task- or app-specific workflows. UI-TARS
+`MOBILE_USE` observes the current phone frame and chooses each action dynamically.
 
-NanoKVM connection values belong in the repository-root `secrets.json` file
-with `hostname`, `username`, and `password` string fields. That exact file is
-git-ignored. Code keeps only its path in ordinary configuration and calls
-`load_nanokvm_credentials` only when connection establishment is explicitly
-requested; loaded values must never enter model requests, logs, traces,
-fixtures, or external services.
+## Runtime path
 
-VS Code launch configurations use the devcontainer interpreter to start the
-interactive harness, inspect the local connection configuration, run focused
-harness tests, or run the full suite. Launching the harness starts a persistent
-terminal prompt that accepts one natural-language command at a time and streams
-structured progress events before returning to the prompt. For example, `open
-youtube and search for <foo>` is passed unchanged as one opaque task. The harness
-does not parse it into a hard-coded YouTube workflow; once the execution pieces
-exist, UI-TARS `MOBILE_USE` will observe the screen and choose each action
-dynamically. `exit` and `quit` stop the prompt cleanly. Until frame acquisition,
-UI-TARS inference, NanoKVM transport,
-device actions, and verification are implemented, the placeholder runner marks
-those stages unavailable and terminates each command as failed rather than
-faking success.
+The direct interactive path contains:
 
-The launch configurations pass only the `secrets.json` path. The interactive
-placeholder never loads it. The explicit inspection command loads the file,
-emits no values, and makes no network connection.
+- NanoKVM HTTP authentication using repository-root `secrets.json`.
+- Persistent latest-frame MJPEG ingestion.
+- Persistent WebSocket HID input using NanoKVM relative-mouse and keyboard reports.
+- Frame-relative point calibration for click, long press, drag, and scroll.
+- A local OpenAI-compatible UI-TARS `MOBILE_USE` client.
+- Strict parsing of `click`, `long_press`, `type`, `scroll`, `open_app`, `drag`,
+  `press_home`, `press_back`, and `finished`.
+- An observe/infer/validate/act/settle/re-observe/verify loop.
+- Terminal progress events with per-stage latency measurements and cancellation.
+- Sanitized JSONL traces in `.operator-traces/`; tasks, frames, model text, typed
+  content, cookies, and credentials are represented only by hashes or metadata.
 
-The model-facing contract explicitly targets the UI-TARS `MOBILE_USE` profile.
-Its accepted action vocabulary is `click`, `long_press`, `type`, `scroll`,
-`open_app`, `drag`, `press_home`, `press_back`, and `finished`. The scaffold only
-models and validates those actions; it does not yet run inference, parse model
-output, or execute actions on a device.
+NanoKVM MCP is explicitly out of scope. The harness does not download models or
+start a model server. It requires an already-running local or private
+OpenAI-compatible endpoint and refuses public model URLs so screenshots cannot
+be sent to a remote service.
 
-The initial package defines only the contracts and immutable value objects
-needed to compose experiments:
+## Local configuration
 
-- `FrameSource` acquires frames.
-- `ModelClient` turns an instruction and frame into a model response.
-- `Device` performs explicit device actions.
-- `Geometry` maps points between coordinate spaces.
-- `Verifier` evaluates the result of an attempted step.
-- `AgentLoop` owns an experiment's orchestration policy.
+`secrets.json` is git-ignored and must contain string values:
 
-## Development
+```json
+{
+  "hostname": "your-nanokvm.local",
+  "username": "local-user",
+  "password": "local-password"
+}
+```
 
-Open the repository in its devcontainer, then run:
+Only the file path is kept in ordinary configuration. The file is loaded at
+connection establishment, and hostname, username, password, cookies, and raw
+secrets must never enter model requests, logs, traces, fixtures, or errors.
+
+The local model defaults to `http://localhost:8000/v1` with served model name
+`ui-tars`. Override these when needed:
+
+```bash
+export UI_TARS_BASE_URL=http://PRIVATE-LAN-HOST:PORT/v1
+export UI_TARS_MODEL=ui-tars
+export UI_TARS_API_KEY=local
+```
+
+## Interactive use
+
+Open the repository in its devcontainer and select **Harness: Interactive
+terminal** in VS Code, or run:
 
 ```bash
 uv sync --group dev
-uv run pytest
+uv run operator-harness repl --secrets-file secrets.json
 ```
 
-The devcontainer setup supports both ordinary clones and Git worktrees. It
-bind-mounts the shared Git directory when the checkout is a linked worktree so
-Git commands continue to work from inside the container.
+The prompt waits for one command at a time, streams each measured stage, reports
+terminal success only after visible verification, then returns to `operator>`.
+Use `Ctrl+C` to cancel the current command and `exit` or `quit` to stop.
+
+Other VS Code launch entries inspect local connection-file structure without
+network access and run focused or full tests with the devcontainer interpreter.
+
+## Development
+
+```bash
+uv run pytest
+uv build
+```
+
+The devcontainer is Linux host-networked so local model services and NanoKVM
+mDNS names remain reachable. Its initialization also supports linked Git
+worktrees by mounting the shared Git directory.

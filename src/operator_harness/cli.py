@@ -5,11 +5,12 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from operator_harness.config import (
+    ModelServiceConfig,
     NanoKvmConnectionConfig,
     load_nanokvm_credentials,
 )
 from operator_harness.repl import run_repl
-from operator_harness.runner import UnavailableCommandRunner
+from operator_harness.runner import ExperimentalAgentRunner
 
 
 def add_secrets_file_argument(parser: argparse.ArgumentParser) -> None:
@@ -30,6 +31,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="wait for natural-language commands in the terminal",
     )
     add_secrets_file_argument(repl_parser)
+    repl_parser.add_argument("--max-steps", type=int, default=20)
+    repl_parser.add_argument(
+        "--trace-directory",
+        type=Path,
+        default=Path(".operator-traces"),
+    )
 
     inspect_parser = subparsers.add_parser(
         "inspect-connection",
@@ -48,5 +55,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 0
 
     secrets_file = getattr(args, "secrets_file", Path("secrets.json"))
-    config = NanoKvmConnectionConfig(secrets_file=secrets_file)
-    return run_repl(UnavailableCommandRunner(config))
+    max_steps = getattr(args, "max_steps", 20)
+    trace_directory = getattr(args, "trace_directory", Path(".operator-traces"))
+    runner = ExperimentalAgentRunner(
+        connection=NanoKvmConnectionConfig(secrets_file=secrets_file),
+        model=ModelServiceConfig.from_environment(),
+        max_steps=max_steps,
+        trace_directory=trace_directory,
+    )
+    return run_repl(runner)
