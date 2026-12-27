@@ -130,12 +130,43 @@ class LocalUiTarsClient:
         value = first.rstrip(".:")
         if value not in {"yes", "no"}:
             raise ModelServiceError("verification response has an invalid result")
-        reason = (
-            lines[1].split(":", 1)[-1].strip()
-            if len(lines) > 1
-            else "No evidence supplied."
-        )
+        if len(lines) < 2:
+            return Verification(
+                passed=False,
+                reason="Verifier supplied no visible evidence.",
+            )
+        reason = lines[1].split(":", 1)[-1].strip()
+        if not reason or reason.casefold() in {
+            "no evidence supplied.",
+            "no evidence supplied",
+        }:
+            return Verification(
+                passed=False,
+                reason="Verifier supplied no visible evidence.",
+            )
         return Verification(passed=value == "yes", reason=reason)
+
+    def would_regress_progress(
+        self,
+        task: str,
+        frame: Frame,
+        proposed_action: str,
+        history: tuple[str, ...],
+    ) -> bool:
+        prompt = (
+            "Decide whether the proposed action would discard visible progress "
+            "toward the task. Respond exactly yes or no on the first line and a "
+            "short reason on the second line.\n"
+            f"Task: {task}\n"
+            f"Proposed action: {proposed_action}\n"
+            f"Recent progress: {'; '.join(history[-4:]) or '(none)'}"
+        )
+        response = self._complete(prompt, self.phone_view(frame), max_tokens=48)
+        first = next(
+            (line.strip().casefold() for line in response.splitlines() if line.strip()),
+            "",
+        )
+        return first.rstrip(".:") == "yes"
 
     def identify_focused_control(self, frame: Frame) -> str:
         prompt = (
@@ -144,6 +175,15 @@ class LocalUiTarsClient:
             "no focus is visible."
         )
         return self._complete(prompt, self.phone_view(frame), max_tokens=24).strip()
+
+    def is_home_screen(self, frame: Frame) -> bool:
+        prompt = (
+            "Classify the current phone screen. Reply exactly HOME if this is the "
+            "Android Home/launcher screen with app icons or widgets. Otherwise "
+            "reply exactly OTHER. Do not include any other text."
+        )
+        response = self._complete(prompt, self.phone_view(frame), max_tokens=8)
+        return response.strip().casefold().rstrip(".:") == "home"
 
     def healthcheck(self) -> None:
         try:

@@ -68,6 +68,9 @@ class FakeModel:
     def verify(self, task, frame) -> Verification:
         return Verification(passed=True, reason="target is visible")
 
+    def would_regress_progress(self, task, frame, proposed_action, history) -> bool:
+        return proposed_action == "press_home"
+
 
 def test_open_app_uses_visible_keyboard_focus() -> None:
     class FocusDevice:
@@ -108,6 +111,98 @@ def test_recovery_instruction_changes_ineffective_action_kind() -> None:
 
     assert "press_back" in click_recovery
     assert "MUST output click" in home_recovery
+
+
+def test_runner_rejects_home_that_discards_progress(tmp_path: Path) -> None:
+    class ProgressDevice(FakeDevice):
+        def __init__(self, config) -> None:
+            super().__init__(config)
+            self.state = b"before"
+
+        def next_frame(self) -> Frame:
+            self.frames += 1
+            return Frame(
+                self.state,
+                Size(100, 200),
+                "image/jpeg",
+                sequence=self.frames,
+                captured_at=1.0,
+                motion_class="stable",
+            )
+
+        def post_action_frame(self, before: Frame, action_started_at: float):
+            self.state = b"after"
+            return self.next_frame(), 1.0, 2.0
+
+    class RegressiveModel(FakeModel):
+        def __init__(self, config) -> None:
+            super().__init__(config)
+            self.calls = 0
+
+        def infer(self, task, frame, history) -> str:
+            self.calls += 1
+            if self.calls == 1:
+                return "Thought: progress\nAction: click(point='<point>500 500</point>')"
+            return "Thought: regress\nAction: press_home()"
+
+        def verify(self, task, frame) -> Verification:
+            return Verification(False, "Task is not complete.")
+
+    runner = ExperimentalAgentRunner(
+        NanoKvmConnectionConfig(settle_seconds=0),
+        ModelServiceConfig(),
+        max_steps=2,
+        trace_directory=tmp_path,
+        device_factory=ProgressDevice,
+        model_factory=RegressiveModel,
+    )
+
+    events = tuple(runner.run("open app and search"))
+    runner.close()
+
+    assert any(
+        event.stage is ProgressStage.VALIDATE
+        and event.status is ProgressStatus.FAILED
+        and "rejected press_home" in event.message
+        for event in events
+    )
+    assert events[-1].status is ProgressStatus.FAILED
+
+
+def test_runner_visibly_establishes_home_before_task(tmp_path: Path) -> None:
+    class HomeDevice(FakeDevice):
+        def __init__(self, config) -> None:
+            super().__init__(config)
+            self.home_calls = 0
+
+        def press_home(self) -> None:
+            self.home_calls += 1
+
+        def post_action_frame(self, before: Frame, action_started_at: float):
+            return self.next_frame(), 1.0, 2.0
+
+    class HomeModel(FakeModel):
+        def is_home_screen(self, frame: Frame) -> bool:
+            return True
+
+    devices = []
+    runner = ExperimentalAgentRunner(
+        NanoKvmConnectionConfig(settle_seconds=0),
+        ModelServiceConfig(),
+        max_steps=1,
+        trace_directory=tmp_path,
+        device_factory=lambda config: (
+            devices.append(HomeDevice(config)) or devices[-1]
+        ),
+        model_factory=HomeModel,
+        ensure_home_before_task=True,
+    )
+
+    events = tuple(runner.run("task"))
+    runner.close()
+
+    assert devices[0].home_calls == 1
+    assert any("Home precondition verified" in event.message for event in events)
 
 
 def test_agent_runner_streams_measured_loop_and_verifies(tmp_path: Path) -> None:

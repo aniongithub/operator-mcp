@@ -35,6 +35,7 @@ class ExperimentalAgentRunner:
         trace_directory: Path = Path(".operator-traces"),
         device_factory: Callable[[NanoKvmConnectionConfig], NanoKvmSession] = NanoKvmSession,
         model_factory: Callable[[ModelServiceConfig], LocalUiTarsClient] = LocalUiTarsClient,
+        ensure_home_before_task: bool = False,
     ) -> None:
         self._connection_config = connection
         self._model_config = model
@@ -42,6 +43,7 @@ class ExperimentalAgentRunner:
         self._trace_directory = trace_directory
         self._device_factory = device_factory
         self._model_factory = model_factory
+        self._ensure_home_before_task = ensure_home_before_task
         self._device: NanoKvmSession | None = None
         self._model: LocalUiTarsClient | None = None
 
@@ -122,10 +124,14 @@ class ExperimentalAgentRunner:
             trace.event(event, duration)
             yield event
 
+        if self._ensure_home_before_task:
+            yield from self._establish_home(self._device, self._model, trace)
+
         device = self._device
         model = self._model
         history: list[str] = []
         inference_instruction = command
+        progress_made = False
         for step in range(1, self._max_steps + 1):
             frame, events = self._observe(
                 device, trace, ProgressStage.OBSERVE, "Observed", step
@@ -141,7 +147,7 @@ class ExperimentalAgentRunner:
             response = model.infer(inference_instruction, frame, tuple(history))
             trace.model_response(response, model.last_metrics)
             guard_frame = device.next_frame()
-            if self._frame_changed(frame, guard_frame):
+            if self._frame_change_score(frame, guard_frame) >= 8.0:
                 trace.frame(guard_frame, "external-change")
                 raise BenchmarkContaminationError(
                     f"phone changed during step {step} inference before any action"
@@ -203,6 +209,30 @@ class ExperimentalAgentRunner:
                 history.append("finished was not visibly verified")
                 continue
 
+            if (
+                action.name is MobileActionName.PRESS_HOME
+                and progress_made
+                and model.would_regress_progress(
+                    command, frame, "press_home", tuple(history)
+                )
+            ):
+                event = ProgressEvent(
+                    ProgressStage.VALIDATE,
+                    ProgressStatus.FAILED,
+                    (
+                        f"Step {step}: rejected press_home because it would "
+                        "discard visible task progress."
+                    ),
+                )
+                trace.event(event)
+                yield event
+                history.append(
+                    "press_home was rejected before HID because it would discard "
+                    "visible task progress; continue within the current screen"
+                )
+                inference_instruction = command
+                continue
+
             before_action_frame = frame
             action_started_at = time.time()
             started = time.perf_counter()
@@ -260,6 +290,7 @@ class ExperimentalAgentRunner:
             verified, events = self._verify(model, command, frame, trace, step)
             yield from events
             changed = self._frame_changed(before_action_frame, frame)
+            progress_made = progress_made or changed
             change_note = "screen changed" if changed else "no visible screen change"
             verification_note = "verifier saw possible completion" if verified else "not yet verified"
             history.append(
@@ -280,6 +311,37 @@ class ExperimentalAgentRunner:
         )
         trace.event(event)
         yield event
+
+    def _establish_home(self, device, model, trace):
+        for attempt in range(1, 3):
+            before = device.next_frame()
+            started_at = time.time()
+            device.press_home()
+            frame, first_change_ms, stable_ms = device.post_action_frame(
+                before, started_at
+            )
+            trace.frame(frame, "home-precondition")
+            if model.is_home_screen(frame):
+                event = ProgressEvent(
+                    ProgressStage.OBSERVE,
+                    ProgressStatus.SUCCEEDED,
+                    (
+                        f"Home precondition verified on attempt {attempt}; "
+                        f"first change {first_change_ms} ms, "
+                        f"stable {stable_ms:.1f} ms."
+                    ),
+                )
+                trace.event(event)
+                yield event
+                return
+            event = ProgressEvent(
+                ProgressStage.OBSERVE,
+                ProgressStatus.FAILED,
+                f"Home precondition not visible after attempt {attempt}.",
+            )
+            trace.event(event)
+            yield event
+        raise RuntimeError("Home precondition could not be visibly verified")
 
     def _observe(self, device, trace, stage, verb, step):
         started = time.perf_counter()
@@ -354,16 +416,20 @@ class ExperimentalAgentRunner:
 
     @staticmethod
     def _frame_changed(before, after) -> bool:
+        return ExperimentalAgentRunner._frame_change_score(before, after) >= 1.0
+
+    @staticmethod
+    def _frame_change_score(before, after) -> float:
         try:
             with Image.open(BytesIO(before.data)).convert("RGB") as before_image:
                 with Image.open(BytesIO(after.data)).convert("RGB") as after_image:
                     if before_image.size != after_image.size:
-                        return True
+                        return 255.0
                     difference = ImageChops.difference(before_image, after_image)
                     mean = ImageStat.Stat(difference).mean
-                    return sum(mean) / len(mean) >= 1.0
+                    return sum(mean) / len(mean)
         except UnidentifiedImageError:
-            return before.data != after.data
+            return 255.0 if before.data != after.data else 0.0
 
     @staticmethod
     def _open_app_by_focus(

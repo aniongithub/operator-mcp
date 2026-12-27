@@ -159,5 +159,6 @@ def main(argv: Sequence[str] | None = None) -> int:
         model=ModelServiceConfig.from_environment(),
         max_steps=max_steps,
         trace_directory=trace_directory,
+        ensure_home_before_task=True,
     )
     return run_repl(runner)
