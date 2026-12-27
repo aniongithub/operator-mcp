@@ -28,7 +28,17 @@ class FakeDevice:
 
     def next_frame(self) -> Frame:
         self.frames += 1
-        return Frame(data=f"frame-{self.frames}".encode(), size=Size(100, 200), media_type="image/jpeg")
+        return Frame(
+            data=b"frame",
+            size=Size(100, 200),
+            media_type="image/jpeg",
+            sequence=self.frames,
+            captured_at=1.0,
+            motion_class="stable",
+        )
+
+    def post_action_frame(self, before: Frame, action_started_at: float):
+        return self.next_frame(), None, 1.0
 
     def click(self, point) -> None:
         self.clicks.append(point)
@@ -36,7 +46,13 @@ class FakeDevice:
 
 class FakeModel:
     def __init__(self, config) -> None:
+        self.config = config
         self.closed = False
+        self.last_metrics = None
+
+    @staticmethod
+    def phone_view(frame: Frame) -> Frame:
+        return frame
 
     def healthcheck(self) -> None:
         pass

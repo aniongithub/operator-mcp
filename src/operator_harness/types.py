@@ -41,6 +41,7 @@ class ProgressStatus(StrEnum):
     UNAVAILABLE = "unavailable"
     FAILED = "failed"
     CANCELLED = "cancelled"
+    INVALID = "invalid"
 
 
 @dataclass(frozen=True, slots=True)
@@ -76,10 +77,41 @@ class Point:
 
 
 @dataclass(frozen=True, slots=True)
+class Viewport:
+    left: int
+    top: int
+    size: Size
+    source_size: Size
+
+    def __post_init__(self) -> None:
+        if self.left < 0 or self.top < 0:
+            raise ValueError("viewport origin must not be negative")
+        if self.left + self.size.width > self.source_size.width:
+            raise ValueError("viewport exceeds source width")
+        if self.top + self.size.height > self.source_size.height:
+            raise ValueError("viewport exceeds source height")
+
+    def map_to_source(self, point: Point) -> Point:
+        pixel_x = self.left + point.x * max(self.size.width - 1, 1)
+        pixel_y = self.top + point.y * max(self.size.height - 1, 1)
+        return Point(
+            pixel_x / max(self.source_size.width - 1, 1),
+            pixel_y / max(self.source_size.height - 1, 1),
+        )
+
+
+@dataclass(frozen=True, slots=True)
 class Frame:
     data: bytes
     size: Size
     media_type: str = "image/png"
+    viewport: Viewport | None = None
+    sequence: int | None = None
+    captured_at: float | None = None
+    content_hash: str | None = None
+    motion_score: float | None = None
+    motion_class: str | None = None
+    dropped_frames: int = 0
 
     def __post_init__(self) -> None:
         if not self.data:

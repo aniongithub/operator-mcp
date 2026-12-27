@@ -4,8 +4,11 @@ nanokvm.credentials.json
 *.nanokvm-credentials.json
 .operator-inference.log
 .operator-model.log
+.operator-model-*.log
+.operator-download-*.log
 .operator-vllm.log
 .operator-evaluation/
+.operator-optimization/
 .operator-traces/
 .pytest_cache/
 .venv/

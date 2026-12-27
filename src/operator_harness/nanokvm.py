@@ -1,6 +1,7 @@
 """Direct NanoKVM HTTP, MJPEG, and HID WebSocket transport."""
 
 from base64 import b64encode
+from collections import deque
 from dataclasses import dataclass
 from io import BytesIO
 import hashlib
@@ -34,6 +35,7 @@ class FrameSnapshot:
     frame: Frame
     sequence: int
     captured_at: float
+    thumbnail: bytes
 
 
 class LatestMjpegStream:
@@ -43,7 +45,8 @@ class LatestMjpegStream:
         self._condition = threading.Condition()
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
-        self._latest: FrameSnapshot | None = None
+        self._frames: deque[FrameSnapshot] = deque(maxlen=32)
+        self._dropped_frames = 0
         self._error: str | None = None
 
     def start(self) -> None:
@@ -63,13 +66,91 @@ class LatestMjpegStream:
         deadline = time.monotonic() + self._timeout_seconds
         with self._condition:
             while not self._stop.is_set():
-                if self._latest is not None and self._latest.sequence > after_sequence:
-                    return self._latest
+                if self._frames and self._frames[-1].sequence > after_sequence:
+                    return self._frames[-1]
                 if self._error is not None:
                     raise NanoKvmError(self._error)
                 remaining = deadline - time.monotonic()
                 if remaining <= 0:
                     raise NanoKvmError("timed out waiting for a NanoKVM frame")
+                self._condition.wait(remaining)
+        raise NanoKvmError("NanoKVM frame stream stopped")
+
+    def newest_stable_frame(
+        self, after_sequence: int = -1, stable_frames: int = 2
+    ) -> FrameSnapshot:
+        deadline = time.monotonic() + self._timeout_seconds
+        with self._condition:
+            while not self._stop.is_set():
+                candidates = [
+                    frame for frame in self._frames if frame.sequence > after_sequence
+                ]
+                if len(candidates) >= stable_frames:
+                    tail = candidates[-stable_frames:]
+                    if all(
+                        item.frame.motion_class == "stable" for item in tail[1:]
+                    ):
+                        return tail[-1]
+                if self._error is not None:
+                    raise NanoKvmError(self._error)
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    if candidates:
+                        return candidates[-1]
+                    raise NanoKvmError("timed out waiting for a stable NanoKVM frame")
+                self._condition.wait(remaining)
+        raise NanoKvmError("NanoKVM frame stream stopped")
+
+    def post_action_frame(
+        self,
+        after_sequence: int,
+        action_started_at: float,
+        change_threshold: float = 2.0,
+    ) -> tuple[FrameSnapshot, float | None, float]:
+        first_change_ms = None
+        deadline = time.monotonic() + self._timeout_seconds
+        last_sequence = after_sequence
+        stable_count = 0
+        with self._condition:
+            while not self._stop.is_set():
+                candidates = [
+                    frame for frame in self._frames if frame.sequence > last_sequence
+                ]
+                for candidate in candidates:
+                    last_sequence = candidate.sequence
+                    if candidate.captured_at < action_started_at:
+                        continue
+                    if (
+                        first_change_ms is None
+                        and (candidate.frame.motion_score or 0) >= change_threshold
+                    ):
+                        first_change_ms = (
+                            candidate.captured_at - action_started_at
+                        ) * 1000
+                    if first_change_ms is not None:
+                        if candidate.frame.motion_class == "stable":
+                            stable_count += 1
+                            if stable_count >= 2:
+                                return (
+                                    candidate,
+                                    first_change_ms,
+                                    (candidate.captured_at - action_started_at)
+                                    * 1000,
+                                )
+                        else:
+                            stable_count = 0
+                if self._error is not None:
+                    raise NanoKvmError(self._error)
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    latest = self._frames[-1] if self._frames else None
+                    if latest is None:
+                        raise NanoKvmError("no post-action NanoKVM frame")
+                    return (
+                        latest,
+                        first_change_ms,
+                        max(0.0, (latest.captured_at - action_started_at) * 1000),
+                    )
                 self._condition.wait(remaining)
         raise NanoKvmError("NanoKVM frame stream stopped")
 
@@ -98,19 +179,53 @@ class LatestMjpegStream:
                         del buffer[: end + 2]
                         with Image.open(BytesIO(jpeg)) as image:
                             size = Size(width=image.width, height=image.height)
+                            phone = image.crop((717, 0, 1203, 1080))
+                            phone.thumbnail((54, 120))
+                            thumbnail = phone.convert("L").tobytes()
+                        previous = self._frames[-1] if self._frames else None
+                        motion_score = (
+                            self._motion_score(previous.thumbnail, thumbnail)
+                            if previous is not None
+                            else 0.0
+                        )
                         sequence += 1
-                        snapshot = FrameSnapshot(
-                            frame=Frame(data=jpeg, size=size, media_type="image/jpeg"),
+                        captured_at = time.time()
+                        frame = Frame(
+                            data=jpeg,
+                            size=size,
+                            media_type="image/jpeg",
                             sequence=sequence,
-                            captured_at=time.time(),
+                            captured_at=captured_at,
+                            content_hash=hashlib.sha256(jpeg).hexdigest(),
+                            motion_score=motion_score,
+                            motion_class=(
+                                "stable" if motion_score < 2.0 else "changed"
+                            ),
+                            dropped_frames=self._dropped_frames,
+                        )
+                        snapshot = FrameSnapshot(
+                            frame=frame,
+                            sequence=sequence,
+                            captured_at=captured_at,
+                            thumbnail=thumbnail,
                         )
                         with self._condition:
-                            self._latest = snapshot
+                            if len(self._frames) == self._frames.maxlen:
+                                self._dropped_frames += 1
+                            self._frames.append(snapshot)
                             self._condition.notify_all()
         except Exception as error:
             with self._condition:
                 self._error = f"NanoKVM MJPEG stream failed ({type(error).__name__})"
                 self._condition.notify_all()
+
+    @staticmethod
+    def _motion_score(before: bytes, after: bytes) -> float:
+        if len(before) != len(after) or not before:
+            return 255.0
+        return sum(abs(left - right) for left, right in zip(before, after)) / len(
+            before
+        )
 
 
 class NanoKvmSession:
@@ -205,10 +320,24 @@ class NanoKvmSession:
     def next_frame(self) -> Frame:
         if self._stream is None:
             raise NanoKvmError("NanoKVM session is not connected")
-        snapshot = self._stream.next_frame(self._frame_sequence)
+        snapshot = self._stream.newest_stable_frame(self._frame_sequence)
         self._frame_sequence = snapshot.sequence
         self._frame_size = snapshot.frame.size
         return snapshot.frame
+
+    def post_action_frame(
+        self, before: Frame, action_started_at: float
+    ) -> tuple[Frame, float | None, float]:
+        if self._stream is None:
+            raise NanoKvmError("NanoKVM session is not connected")
+        if before.sequence is None:
+            raise NanoKvmError("pre-action frame has no stream sequence")
+        snapshot, first_change_ms, stable_ms = self._stream.post_action_frame(
+            before.sequence, action_started_at
+        )
+        self._frame_sequence = snapshot.sequence
+        self._frame_size = snapshot.frame.size
+        return snapshot.frame, first_change_ms, stable_ms
 
     def click(self, point: Point, hold_seconds: float = 0.04) -> None:
         self._move_to(point)

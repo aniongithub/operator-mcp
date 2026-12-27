@@ -14,6 +14,7 @@ from operator_harness import (
     [
         ("click(point='<point>100 200</point>')", MobileActionName.CLICK, {"point": Point(0.1, 0.2)}),
         ("click(start_box='(792,1002)')", MobileActionName.CLICK, {"point": Point(0.792, 1.0)}),
+        ("click(start_point='(143,688)')", MobileActionName.CLICK, {"point": Point(0.143, 0.688)}),
         ("long_press(point='<point>300 400</point>')", MobileActionName.LONG_PRESS, {"point": Point(0.3, 0.4)}),
         ("type(content='hello')", MobileActionName.TYPE, {"content": "hello"}),
         ("scroll(point='<point>500 600</point>', direction='down')", MobileActionName.SCROLL, {"point": Point(0.5, 0.6), "direction": "down"}),
@@ -40,6 +41,16 @@ def test_parser_normalizes_model_boxes_against_the_observed_frame() -> None:
     point = parsed.action.arguments["point"]
     assert point.x == pytest.approx(960 / 1919)
     assert point.y == pytest.approx(540 / 1079)
+
+
+def test_parser_accepts_older_2b_unlabelled_relative_dialect() -> None:
+    parsed = parse_mobile_use_response(
+        "Thought: open it\nclick(start_point='(143,688)')",
+        Size(width=486, height=1080),
+        coordinate_mode="relative-1000",
+    )
+
+    assert parsed.action.arguments["point"] == Point(0.143, 0.688)
 
 
 @pytest.mark.parametrize(

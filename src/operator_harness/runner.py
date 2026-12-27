@@ -14,11 +14,16 @@ from operator_harness.nanokvm import NanoKvmSession
 from operator_harness.trace import TraceRecorder
 from operator_harness.types import (
     DeviceAction,
+    Frame,
     MobileActionName,
     ProgressEvent,
     ProgressStage,
     ProgressStatus,
 )
+
+
+class BenchmarkContaminationError(RuntimeError):
+    pass
 
 
 class ExperimentalAgentRunner:
@@ -55,6 +60,15 @@ class ExperimentalAgentRunner:
             trace.event(event)
             self.close()
             yield event
+        except BenchmarkContaminationError as error:
+            self.close()
+            event = ProgressEvent(
+                ProgressStage.TERMINAL,
+                ProgressStatus.INVALID,
+                f"Benchmark invalidated: {error}",
+            )
+            trace.event(event)
+            yield event
         except Exception as error:
             self.close()
             event = ProgressEvent(
@@ -79,7 +93,10 @@ class ExperimentalAgentRunner:
         event = ProgressEvent(
             ProgressStage.RECEIVED,
             ProgressStatus.SUCCEEDED,
-            f"Command accepted; trace {trace.trace_id}.",
+            (
+                f"BENCHMARK ACTIVE - do not operate the phone. "
+                f"Command accepted; trace {trace.trace_id}."
+            ),
         )
         trace.event(event)
         yield event
@@ -122,12 +139,28 @@ class ExperimentalAgentRunner:
                 trace,
             )
             response = model.infer(inference_instruction, frame, tuple(history))
-            trace.model_response(response)
+            trace.model_response(response, model.last_metrics)
+            guard_frame = device.next_frame()
+            if self._frame_changed(frame, guard_frame):
+                trace.frame(guard_frame, "external-change")
+                raise BenchmarkContaminationError(
+                    f"phone changed during step {step} inference before any action"
+                )
             duration = (time.perf_counter() - started) * 1000
+            metric_suffix = ""
+            if model.last_metrics is not None:
+                metrics = model.last_metrics
+                metric_suffix = (
+                    f", TTFT {metrics.ttft_ms:.1f} ms"
+                    if metrics.ttft_ms is not None
+                    else ""
+                )
+                if metrics.tokens_per_second is not None:
+                    metric_suffix += f", {metrics.tokens_per_second:.1f} tok/s"
             event = self._timed_event(
                 ProgressStage.INFER,
                 ProgressStatus.SUCCEEDED,
-                f"Step {step}: inference completed",
+                f"Step {step}: inference completed{metric_suffix}",
                 duration,
             )
             trace.event(event, duration)
@@ -139,19 +172,25 @@ class ExperimentalAgentRunner:
                 f"Step {step}: validating action.",
                 trace,
             )
-            parsed = parse_mobile_use_response(response, frame.size)
-            trace.action(parsed.action)
+            model_frame = model.phone_view(frame)
+            parsed = parse_mobile_use_response(
+                response,
+                model_frame.size,
+                model.config.coordinate_mode,
+            )
+            action = self._map_action_to_stream(parsed.action, model_frame)
+            trace.action(action)
             duration = (time.perf_counter() - started) * 1000
             event = self._timed_event(
                 ProgressStage.VALIDATE,
                 ProgressStatus.SUCCEEDED,
-                f"Step {step}: accepted {parsed.action.name.value}",
+                f"Step {step}: accepted {action.name.value}",
                 duration,
             )
             trace.event(event, duration)
             yield event
 
-            if parsed.action.name is MobileActionName.FINISHED:
+            if action.name is MobileActionName.FINISHED:
                 frame, events = self._observe(
                     device, trace, ProgressStage.REOBSERVE, "Re-observed", step
                 )
@@ -165,13 +204,14 @@ class ExperimentalAgentRunner:
                 continue
 
             before_action_frame = frame
+            action_started_at = time.time()
             started = time.perf_counter()
             yield self._start_event(
                 ProgressStage.ACT,
-                f"Step {step}: executing {parsed.action.name.value}.",
+                f"Step {step}: executing {action.name.value}.",
                 trace,
             )
-            self._execute_action(device, model, parsed.action)
+            self._execute_action(device, model, action)
             duration = (time.perf_counter() - started) * 1000
             event = self._timed_event(
                 ProgressStage.ACT,
@@ -185,38 +225,52 @@ class ExperimentalAgentRunner:
             started = time.perf_counter()
             yield self._start_event(
                 ProgressStage.SETTLE,
-                f"Step {step}: settling UI.",
+                f"Step {step}: waiting for stream-visible change and stability.",
                 trace,
             )
-            time.sleep(self._connection_config.settle_seconds)
+            frame, first_change_ms, stable_ms = device.post_action_frame(
+                before_action_frame, action_started_at
+            )
+            trace.frame(frame, ProgressStage.REOBSERVE.value)
             duration = (time.perf_counter() - started) * 1000
+            change_text = (
+                f"first change {first_change_ms:.1f} ms"
+                if first_change_ms is not None
+                else "no visible change"
+            )
             event = self._timed_event(
                 ProgressStage.SETTLE,
                 ProgressStatus.SUCCEEDED,
-                f"Step {step}: UI settled",
+                f"Step {step}: {change_text}, stable frame {stable_ms:.1f} ms",
                 duration,
             )
             trace.event(event, duration)
             yield event
-
-            frame, events = self._observe(
-                device, trace, ProgressStage.REOBSERVE, "Re-observed", step
+            event = ProgressEvent(
+                ProgressStage.REOBSERVE,
+                ProgressStatus.SUCCEEDED,
+                (
+                    f"Step {step}: selected stream frame {frame.sequence}, "
+                    f"age {(time.time() - frame.captured_at) * 1000:.1f} ms, "
+                    f"motion {frame.motion_class}, dropped {frame.dropped_frames}."
+                ),
             )
-            yield from events
+            trace.event(event)
+            yield event
             verified, events = self._verify(model, command, frame, trace, step)
             yield from events
             changed = self._frame_changed(before_action_frame, frame)
             change_note = "screen changed" if changed else "no visible screen change"
             verification_note = "verifier saw possible completion" if verified else "not yet verified"
             history.append(
-                f"step {step}: {parsed.action.name.value}; {change_note}; "
+                f"step {step}: {action.name.value}; {change_note}; "
                 f"{verification_note}; continue until the model emits finished and "
                 "final verification passes"
             )
             inference_instruction = (
                 command
                 if changed
-                else self._recovery_instruction(command, parsed.action.name)
+                else self._recovery_instruction(command, action.name)
             )
 
         event = ProgressEvent(
@@ -270,6 +324,18 @@ class ExperimentalAgentRunner:
         )
         trace.event(event, duration)
         return verification.passed, (start_event, event)
+
+    @staticmethod
+    def _map_action_to_stream(action: DeviceAction, model_frame: Frame) -> DeviceAction:
+        viewport = model_frame.viewport
+        if viewport is None:
+            return action
+        arguments = dict(action.arguments)
+        for name in ("point", "start_point", "end_point"):
+            value = arguments.get(name)
+            if value is not None:
+                arguments[name] = viewport.map_to_source(value)
+        return DeviceAction(action.name, arguments)
 
     @staticmethod
     def _recovery_instruction(task: str, action: MobileActionName) -> str:

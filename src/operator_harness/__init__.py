@@ -20,7 +20,12 @@ from operator_harness.contracts import (
     ModelClient,
     Verifier,
 )
-from operator_harness.model import LocalUiTarsClient, ModelServiceError, Verification
+from operator_harness.model import (
+    LocalUiTarsClient,
+    ModelMetrics,
+    ModelServiceError,
+    Verification,
+)
 from operator_harness.nanokvm import NanoKvmError, NanoKvmSession
 from operator_harness.repl import run_repl
 from operator_harness.runner import ExperimentalAgentRunner, UnavailableCommandRunner
@@ -39,6 +44,7 @@ from operator_harness.types import (
     RunResult,
     Size,
     UiTarsProfile,
+    Viewport,
     VerificationResult,
 )
 
@@ -58,6 +64,7 @@ __all__ = [
     "ModelClient",
     "ModelRequest",
     "ModelResponse",
+    "ModelMetrics",
     "ModelServiceConfig",
     "ModelServiceError",
     "NanoKvmConnectionConfig",
@@ -73,6 +80,7 @@ __all__ = [
     "Size",
     "TraceRecorder",
     "UiTarsProfile",
+    "Viewport",
     "UnavailableCommandRunner",
     "Verification",
     "VerificationResult",

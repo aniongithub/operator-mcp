@@ -22,10 +22,18 @@ class ParsedModelStep:
 
 
 def parse_mobile_use_response(
-    response: str, frame_size: Size | None = None
+    response: str,
+    frame_size: Size | None = None,
+    coordinate_mode: str = "absolute-resized",
 ) -> ParsedModelStep:
     thought_match = re.search(r"Thought:\s*(.*?)\s*Action:", response, re.DOTALL)
     action_match = re.search(r"Action:\s*(.+?)\s*$", response, re.DOTALL)
+    if action_match is None:
+        action_match = re.search(
+            r"((?:click|long_press|type|scroll|open_app|drag|press_home|"
+            r"press_back|finished)\s*\([^\n]*\))\s*$",
+            response,
+        )
     if action_match is None:
         raise ActionParseError("UI-TARS response has no Action field")
 
@@ -52,7 +60,9 @@ def parse_mobile_use_response(
         except (ValueError, SyntaxError) as error:
             raise ActionParseError("UI-TARS action arguments must be literals") from error
 
-    normalized = _normalize_arguments(name, arguments, frame_size)
+    normalized = _normalize_arguments(
+        name, arguments, frame_size, coordinate_mode
+    )
     return ParsedModelStep(
         thought=thought_match.group(1).strip() if thought_match else "",
         action=DeviceAction(name=name, arguments=normalized),
@@ -64,9 +74,15 @@ def _normalize_arguments(
     name: MobileActionName,
     arguments: dict[str, object],
     frame_size: Size | None,
+    coordinate_mode: str,
 ) -> dict[str, object]:
     if name in {MobileActionName.CLICK, MobileActionName.LONG_PRESS}:
-        point = _point_argument(arguments, "point", "start_box", frame_size)
+        point = _point_argument(
+            arguments,
+            ("point", "start_box", "start_point"),
+            frame_size,
+            coordinate_mode,
+        )
         return {"point": point}
     if name is MobileActionName.TYPE:
         _require_keys(arguments, {"content"})
@@ -76,7 +92,11 @@ def _normalize_arguments(
         if direction not in {"up", "down", "left", "right"}:
             raise ActionParseError("scroll direction is invalid")
         point = _point_argument(
-            arguments, "point", "start_box", frame_size, optional=True
+            arguments,
+            ("point", "start_box", "start_point"),
+            frame_size,
+            coordinate_mode,
+            optional=True,
         )
         return {"point": point or Point(0.5, 0.5), "direction": direction}
     if name is MobileActionName.OPEN_APP:
@@ -84,11 +104,13 @@ def _normalize_arguments(
         return {"app_name": _require_string(arguments["app_name"], "app_name")}
     if name is MobileActionName.DRAG:
         if set(arguments) == {"start_point", "end_point"}:
-            start = _parse_point(arguments["start_point"], None)
-            end = _parse_point(arguments["end_point"], None)
+            start = _parse_point(
+                arguments["start_point"], frame_size, coordinate_mode
+            )
+            end = _parse_point(arguments["end_point"], frame_size, coordinate_mode)
         elif set(arguments) == {"start_box", "end_box"}:
-            start = _parse_point(arguments["start_box"], frame_size)
-            end = _parse_point(arguments["end_box"], frame_size)
+            start = _parse_point(arguments["start_box"], frame_size, coordinate_mode)
+            end = _parse_point(arguments["end_box"], frame_size, coordinate_mode)
         else:
             raise ActionParseError("drag arguments do not match a supported schema")
         return {"start_point": start, "end_point": end}
@@ -103,22 +125,24 @@ def _normalize_arguments(
 
 def _point_argument(
     arguments: dict[str, object],
-    canonical: str,
-    model_alias: str,
+    names: tuple[str, ...],
     frame_size: Size | None,
+    coordinate_mode: str,
     optional: bool = False,
 ) -> Point | None:
-    allowed = {canonical, model_alias}
+    allowed = set(names)
     unexpected = set(arguments) - allowed - ({"direction"} if optional else set())
     present = [name for name in allowed if name in arguments]
     if unexpected or len(present) > 1 or (not optional and len(present) != 1):
         raise ActionParseError("point arguments do not match a supported schema")
     if not present:
         return None
-    return _parse_point(arguments[present[0]], frame_size)
+    return _parse_point(arguments[present[0]], frame_size, coordinate_mode)
 
 
-def _parse_point(value: object, frame_size: Size | None) -> Point:
+def _parse_point(
+    value: object, frame_size: Size | None, coordinate_mode: str
+) -> Point:
     if not isinstance(value, str):
         raise ActionParseError("point must be a UI-TARS point string")
     text = value.strip()
@@ -128,6 +152,10 @@ def _parse_point(value: object, frame_size: Size | None) -> Point:
     if match is None:
         raise ActionParseError("point must use <point>x y</point> or (x,y)")
     x, y = (int(item) for item in match.groups())
+    if coordinate_mode == "relative-1000" and model_match:
+        if not 0 <= x <= 1000 or not 0 <= y <= 1000:
+            raise ActionParseError("relative model coordinates must be within 0..1000")
+        return Point(x=x / 1000, y=y / 1000)
     if canonical_match:
         if not 0 <= x <= 1000 or not 0 <= y <= 1000:
             raise ActionParseError("canonical point coordinates must be within 0..1000")

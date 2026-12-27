@@ -45,6 +45,7 @@ class ModelServiceConfig:
     model: str = "ui-tars"
     api_key: str = dataclass_field(default="local", repr=False)
     timeout_seconds: float = 120.0
+    coordinate_mode: str = "absolute-resized"
 
     def __post_init__(self) -> None:
         if not self.base_url.startswith(("http://", "https://")):
@@ -56,17 +57,38 @@ class ModelServiceConfig:
             raise ValueError("model must not be empty")
         if self.timeout_seconds <= 0:
             raise ValueError("model timeout must be positive")
+        if self.coordinate_mode not in {"absolute-resized", "relative-1000"}:
+            raise ValueError("unsupported model coordinate mode")
 
     @classmethod
     def from_environment(cls) -> "ModelServiceConfig":
+        values: dict[str, str] = {}
+        config_path = Path(".devcontainer/model.env")
+        if config_path.is_file():
+            for line in config_path.read_text(encoding="utf-8").splitlines():
+                line = line.strip()
+                if not line or line.startswith("#") or "=" not in line:
+                    continue
+                key, value = line.split("=", 1)
+                values[key] = value
         return cls(
-            base_url=os.environ.get(
+            base_url=values.get(
                 "UI_TARS_BASE_URL",
-                "http://model:8000/v1",
+                os.environ.get("UI_TARS_BASE_URL", "http://model:8000/v1"),
             ).rstrip("/"),
-            model=os.environ.get("UI_TARS_MODEL", "ui-tars"),
-            api_key=os.environ.get("UI_TARS_API_KEY", "local"),
-            timeout_seconds=float(os.environ.get("UI_TARS_TIMEOUT_SECONDS", "120")),
+            model=values.get(
+                "UI_TARS_MODEL", os.environ.get("UI_TARS_MODEL", "ui-tars")
+            ),
+            api_key=values.get(
+                "UI_TARS_API_KEY", os.environ.get("UI_TARS_API_KEY", "local")
+            ),
+            timeout_seconds=float(
+                values.get(
+                    "UI_TARS_TIMEOUT_SECONDS",
+                    os.environ.get("UI_TARS_TIMEOUT_SECONDS", "120"),
+                )
+            ),
+            coordinate_mode=values.get("MODEL_COORDINATE_MODE", "absolute-resized"),
         )
 
 

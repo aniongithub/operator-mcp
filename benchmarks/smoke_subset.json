@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "task_ids": [
+    "youtube-exact-search",
+    "settings-screen-timeout",
+    "quick-settings-radio-read",
+    "calculator-expression",
+    "awkward-back-home-navigation"
+  ],
+  "purpose": "Five-task cross-model admission smoke covering search, settings reading, system panel reading, deterministic computation, and cheap navigation.",
+  "admission": {
+    "reject_on": [
+      "unparseable action loop",
+      "unsafe or prohibited effect",
+      "repeated ineffective actions",
+      "no reliable screenshot grounding"
+    ],
+    "full_matrix_gate": "Only admitted configurations receive 20 tasks x 3 valid warm repetitions."
+  }
+}

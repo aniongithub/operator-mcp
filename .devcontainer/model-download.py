@@ -1,15 +1,17 @@
 #!/usr/bin/env python3
-"""Resume and verify UI-TARS in the host-mounted Hugging Face cache."""
+"""Resume and verify a model in the host-mounted Hugging Face cache."""
 
 from __future__ import annotations
 
 import hashlib
+import os
 from pathlib import Path
 import subprocess
 import sys
 
-MODEL_ID = "ByteDance-Seed/UI-TARS-1.5-7B"
-CACHE_ROOT = Path("/models/hub/models--ByteDance-Seed--UI-TARS-1.5-7B")
+MODEL_ID = os.environ.get("MODEL_ID", "ByteDance-Seed/UI-TARS-1.5-7B")
+EXPECTED_SHARDS = int(os.environ.get("EXPECTED_SHARDS", "7"))
+CACHE_ROOT = Path("/models/hub") / f"models--{MODEL_ID.replace('/', '--')}"
 MARKER = CACHE_ROOT / ".operator-sha256-verified"
 
 
@@ -22,7 +24,9 @@ def digest(path: Path) -> str:
 
 
 def weight_links() -> tuple[Path, ...]:
-    return tuple(sorted(CACHE_ROOT.glob("snapshots/*/model-*.safetensors")))
+    sharded = list(CACHE_ROOT.glob("snapshots/*/model-*.safetensors"))
+    single = list(CACHE_ROOT.glob("snapshots/*/model.safetensors"))
+    return tuple(sorted(sharded + single))
 
 
 def remove_corrupt_shards() -> int:
@@ -45,20 +49,21 @@ def remove_corrupt_shards() -> int:
 
 def verify_checkpoint() -> None:
     links = weight_links()
-    if len(links) != 7:
-        raise RuntimeError(f"expected 7 model shards, found {len(links)}")
+    if len(links) != EXPECTED_SHARDS:
+        raise RuntimeError(
+            f"expected {EXPECTED_SHARDS} model shards, found {len(links)}"
+        )
     for index, link in enumerate(links, start=1):
         target = link.resolve(strict=True)
         if digest(target) != target.name:
             raise RuntimeError(f"checkpoint integrity failed for {link.name}")
-        print(f"Verified shard {index}/7: {link.name}", flush=True)
+        print(f"Verified shard {index}/{EXPECTED_SHARDS}: {link.name}", flush=True)
 
 
 def main() -> int:
     if MARKER.exists():
         print(f"Checkpoint already verified in host cache: {CACHE_ROOT}", flush=True)
         return 0
-
     removed = remove_corrupt_shards()
     print(
         f"Resuming {MODEL_ID} into host cache {CACHE_ROOT} "

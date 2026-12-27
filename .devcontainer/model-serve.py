@@ -5,9 +5,11 @@ from pathlib import Path
 import os
 import sys
 
-MARKER = Path(
-    "/models/hub/models--ByteDance-Seed--UI-TARS-1.5-7B/.operator-sha256-verified"
-)
+MODEL_ID = os.environ.get("MODEL_ID", "ByteDance-Seed/UI-TARS-1.5-7B")
+SERVED_MODEL = os.environ.get("SERVED_MODEL", "ui-tars")
+PORT = os.environ.get("PORT", "8000")
+CACHE_ROOT = Path("/models/hub") / f"models--{MODEL_ID.replace('/', '--')}"
+MARKER = CACHE_ROOT / ".operator-sha256-verified"
 
 if not MARKER.exists():
     print(f"Verified checkpoint marker is missing: {MARKER}", file=sys.stderr)
@@ -16,13 +18,13 @@ if not MARKER.exists():
 command = [
     "vllm",
     "serve",
-    "ByteDance-Seed/UI-TARS-1.5-7B",
+    MODEL_ID,
     "--served-model-name",
-    "ui-tars",
+    SERVED_MODEL,
     "--host",
     "127.0.0.1",
     "--port",
-    "8000",
+    PORT,
     "--max-model-len",
     "8192",
     "--max-num-seqs",
@@ -30,9 +32,10 @@ command = [
     "--max-num-batched-tokens",
     "4096",
     "--gpu-memory-utilization",
-    "0.50",
-    "--enforce-eager",
+    os.environ.get("GPU_MEMORY_UTILIZATION", "0.50"),
     "--limit-mm-per-prompt",
     '{"image": 1, "video": 0}',
 ]
+if os.environ.get("ENFORCE_EAGER") == "1":
+    command.append("--enforce-eager")
 os.execvp(command[0], command)

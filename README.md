@@ -13,12 +13,15 @@ The direct interactive path contains:
 
 - NanoKVM HTTP authentication using repository-root `secrets.json`.
 - Persistent latest-frame MJPEG ingestion.
+- A bounded compressed-frame ring with sequence, timestamps, age, hashes,
+  motion classification, dropped-frame accounting, and stable-keyframe selection.
 - Persistent WebSocket HID input using NanoKVM relative-mouse and keyboard reports.
 - Frame-relative point calibration for click, long press, drag, and scroll.
 - A local OpenAI-compatible UI-TARS `MOBILE_USE` client.
 - Strict parsing of `click`, `long_press`, `type`, `scroll`, `open_app`, `drag`,
   `press_home`, `press_back`, and `finished`.
 - An observe/infer/validate/act/settle/re-observe/verify loop.
+- Post-action first-visible-change and stable-frame waits instead of fixed sleeps.
 - Terminal progress events with per-stage latency measurements and cancellation.
 - Sanitized JSONL traces in `.operator-traces/`; tasks, frames, model text, typed
   content, cookies, and credentials are represented only by hashes or metadata.
@@ -39,6 +42,16 @@ so phone screenshots cannot be sent to a remote service.
 
 Sanitized traces and runtime logs also persist on the host under the repository
 bind mount (`.operator-traces/` and `.operator-vllm.log`) and are git-ignored.
+
+Exactly one configurable model service owns the GPU. Select a record from
+`.devcontainer/model-configs/`, then recreate `.devcontainer/model/devcontainer.json`:
+
+```bash
+python3 .devcontainer/switch-model-config.py ui-tars-1.5-7b-bf16-compiled
+```
+
+The approved 20-task library and staged model matrix are data in `benchmarks/`.
+The full matrix remains gated until a configuration passes the five-task smoke.
 
 ## Local configuration
 
