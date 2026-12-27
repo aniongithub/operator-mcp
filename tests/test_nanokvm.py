@@ -76,7 +76,7 @@ def test_crop_to_stream_to_hid_conversion() -> None:
     result = session.move_cursor(stream_point)
 
     assert (result.stream_pixel_x, result.stream_pixel_y) == (960, 540)
-    assert (result.hid_count_x, result.hid_count_y) == (716, 403)
+    assert (result.hid_count_x, result.hid_count_y) == (181, 403)
     assert session._cursor_pixel == (960, 540)
 
 

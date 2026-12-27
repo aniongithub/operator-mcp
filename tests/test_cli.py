@@ -46,7 +46,7 @@ def test_cursor_calibration_emits_geometry_without_clicking(
                 requested_point=point,
                 stream_pixel_x=960,
                 stream_pixel_y=540,
-                hid_count_x=716,
+                hid_count_x=181,
                 hid_count_y=403,
                 reports=19,
                 duration_ms=665.0,
@@ -71,5 +71,5 @@ def test_cursor_calibration_emits_geometry_without_clicking(
     assert "movement only, no button reports" in output
     assert "target=center" in output
     assert "stream_px=(960,540)" in output
-    assert "hid_counts=(716,403)" in output
+    assert "hid_counts=(181,403)" in output
     assert "pixels_per_count=(1.340,1.340)" in output

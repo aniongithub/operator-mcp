@@ -438,7 +438,9 @@ class NanoKvmSession:
         started = time.perf_counter()
         home_reports = self._home_pointer_top_left()
         target_x, target_y = self._point_pixels(point)
-        count_x, count_y = self._pixel_delta_to_hid_counts(target_x, target_y)
+        pointer_x = target_x - self.config.pointer_viewport_left
+        pointer_y = target_y - self.config.pointer_viewport_top
+        count_x, count_y = self._pixel_delta_to_hid_counts(pointer_x, pointer_y)
         reports = self._move_counts(count_x, count_y)
         self._cursor_pixel = (target_x, target_y)
         return PointerMoveResult(
@@ -466,7 +468,8 @@ class NanoKvmSession:
     def _home_pointer_top_left(self) -> int:
         if self._frame_size is None:
             raise NanoKvmError("frame size is unavailable for pointer calibration")
-        width, height = self._frame_size.width, self._frame_size.height
+        width = self.config.pointer_viewport_width
+        height = self.config.pointer_viewport_height
         count_x, count_y = self._pixel_delta_to_hid_counts(-width, -height)
         reports = self._move_counts(count_x, count_y)
         self._cursor_pixel = (0, 0)

@@ -12,9 +12,8 @@ from operator_harness.config import (
 )
 from operator_harness.repl import run_repl
 from operator_harness.runner import ExperimentalAgentRunner
-from operator_harness.model import PHONE_VIEWPORT
 from operator_harness.nanokvm import NanoKvmSession
-from operator_harness.types import Point
+from operator_harness.types import PHONE_VIEWPORT, Point
 
 
 CURSOR_TARGETS = {
@@ -124,6 +123,8 @@ def run_cursor_calibration(args) -> int:
             result = session.move_cursor(stream_point)
             print(
                 f"target={name} phone=({phone_point.x:.3f},{phone_point.y:.3f}) "
+                f"crop_px=({round(phone_point.x * 485)},"
+                f"{round(phone_point.y * 1079)}) "
                 f"stream_px=({result.stream_pixel_x},{result.stream_pixel_y}) "
                 f"hid_counts=({result.hid_count_x},{result.hid_count_y}) "
                 f"pixels_per_count=({result.pixels_per_count_x:.3f},"

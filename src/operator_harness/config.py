@@ -33,6 +33,10 @@ class NanoKvmConnectionConfig:
     pointer_pixels_per_count_x: float = 1.34
     pointer_pixels_per_count_y: float = 1.34
     pointer_report_interval_seconds: float = 0.035
+    pointer_viewport_left: int = 717
+    pointer_viewport_top: int = 0
+    pointer_viewport_width: int = 486
+    pointer_viewport_height: int = 1080
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "secrets_file", Path(self.secrets_file))
@@ -47,6 +51,10 @@ class NanoKvmConnectionConfig:
             raise ValueError("pointer pixels-per-count must be positive")
         if self.pointer_report_interval_seconds < 0:
             raise ValueError("pointer report interval must not be negative")
+        if self.pointer_viewport_left < 0 or self.pointer_viewport_top < 0:
+            raise ValueError("pointer viewport origin must not be negative")
+        if self.pointer_viewport_width <= 0 or self.pointer_viewport_height <= 0:
+            raise ValueError("pointer viewport dimensions must be positive")
 
 
 @dataclass(frozen=True, slots=True)

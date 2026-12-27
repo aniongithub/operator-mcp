@@ -100,6 +100,14 @@ class Viewport:
         )
 
 
+PHONE_VIEWPORT = Viewport(
+    left=717,
+    top=0,
+    size=Size(width=486, height=1080),
+    source_size=Size(width=1920, height=1080),
+)
+
+
 @dataclass(frozen=True, slots=True)
 class Frame:
     data: bytes

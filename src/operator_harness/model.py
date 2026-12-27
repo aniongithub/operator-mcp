@@ -9,7 +9,7 @@ import httpx
 from PIL import Image
 
 from operator_harness.config import ModelServiceConfig
-from operator_harness.types import Frame, Size, Viewport
+from operator_harness.types import Frame, PHONE_VIEWPORT
 
 
 MOBILE_USE_PROMPT = """You are controlling a mobile device from screenshots.
@@ -61,14 +61,6 @@ class ModelMetrics:
     output_tokens: int | None
     tokens_per_second: float | None
     server_e2e_ms: float | None
-
-
-PHONE_VIEWPORT = Viewport(
-    left=717,
-    top=0,
-    size=Size(width=486, height=1080),
-    source_size=Size(width=1920, height=1080),
-)
 
 
 class LocalUiTarsClient:

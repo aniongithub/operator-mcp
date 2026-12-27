@@ -8,7 +8,11 @@ import time
 from typing import Mapping
 from uuid import uuid4
 
-from operator_harness.types import DeviceAction, Frame, ProgressEvent
+from io import BytesIO
+
+from PIL import Image
+
+from operator_harness.types import DeviceAction, Frame, PHONE_VIEWPORT, ProgressEvent
 
 
 @dataclass(frozen=True, slots=True)
@@ -122,7 +126,19 @@ class TraceRecorder:
     def _save_evidence(self, frame: Frame, name: str) -> str:
         self._evidence_directory.mkdir(parents=True, exist_ok=True)
         path = self._evidence_directory / name
-        path.write_bytes(frame.data)
+        if frame.size == PHONE_VIEWPORT.source_size:
+            with Image.open(BytesIO(frame.data)) as image:
+                cropped = image.crop(
+                    (
+                        PHONE_VIEWPORT.left,
+                        PHONE_VIEWPORT.top,
+                        PHONE_VIEWPORT.left + PHONE_VIEWPORT.size.width,
+                        PHONE_VIEWPORT.top + PHONE_VIEWPORT.size.height,
+                    )
+                )
+                cropped.save(path, format="JPEG", quality=90)
+        else:
+            path.write_bytes(frame.data)
         return str(path)
 
     def _write(self, value: dict[str, object]) -> None:
