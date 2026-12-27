@@ -30,6 +30,9 @@ class NanoKvmConnectionConfig:
     connect_timeout_seconds: float = 10.0
     frame_timeout_seconds: float = 15.0
     settle_seconds: float = 1.0
+    pointer_pixels_per_count_x: float = 1.34
+    pointer_pixels_per_count_y: float = 1.34
+    pointer_report_interval_seconds: float = 0.035
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "secrets_file", Path(self.secrets_file))
@@ -37,6 +40,13 @@ class NanoKvmConnectionConfig:
             raise ValueError("NanoKVM timeouts must be positive")
         if self.settle_seconds < 0:
             raise ValueError("settle_seconds must not be negative")
+        if (
+            self.pointer_pixels_per_count_x <= 0
+            or self.pointer_pixels_per_count_y <= 0
+        ):
+            raise ValueError("pointer pixels-per-count must be positive")
+        if self.pointer_report_interval_seconds < 0:
+            raise ValueError("pointer report interval must not be negative")
 
 
 @dataclass(frozen=True, slots=True)

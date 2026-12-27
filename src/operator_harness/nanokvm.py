@@ -5,7 +5,6 @@ from collections import deque
 from dataclasses import dataclass
 from io import BytesIO
 import hashlib
-import math
 import os
 import socket
 import struct
@@ -36,6 +35,19 @@ class FrameSnapshot:
     sequence: int
     captured_at: float
     thumbnail: bytes
+
+
+@dataclass(frozen=True, slots=True)
+class PointerMoveResult:
+    requested_point: Point
+    stream_pixel_x: int
+    stream_pixel_y: int
+    hid_count_x: int
+    hid_count_y: int
+    reports: int
+    duration_ms: float
+    pixels_per_count_x: float
+    pixels_per_count_y: float
 
 
 class LatestMjpegStream:
@@ -241,6 +253,8 @@ class NanoKvmSession:
         self._frame_sequence = -1
         self._frame_size: Size | None = None
         self._send_lock = threading.Lock()
+        self._cursor_pixel: tuple[int, int] | None = None
+        self._sleep = time.sleep
 
     def connect(self) -> None:
         credentials = load_nanokvm_credentials(self.config.secrets_file)
@@ -302,6 +316,7 @@ class NanoKvmSession:
             daemon=True,
         )
         self._heartbeat.start()
+        self._cursor_pixel = None
 
     def close(self) -> None:
         self._heartbeat_stop.set()
@@ -316,6 +331,7 @@ class NanoKvmSession:
         self._ws = None
         self._http = None
         self._stream = None
+        self._cursor_pixel = None
 
     def next_frame(self) -> Frame:
         if self._stream is None:
@@ -335,6 +351,8 @@ class NanoKvmSession:
         snapshot, first_change_ms, stable_ms = self._stream.post_action_frame(
             before.sequence, action_started_at
         )
+        if first_change_ms is not None:
+            self._cursor_pixel = None
         self._frame_sequence = snapshot.sequence
         self._frame_size = snapshot.frame.size
         return snapshot.frame, first_change_ms, stable_ms
@@ -360,8 +378,8 @@ class NanoKvmSession:
             y = round(start_px[1] + (end_px[1] - start_px[1]) * ratio)
             previous_x = round(start_px[0] + (end_px[0] - start_px[0]) * ((step - 1) / steps))
             previous_y = round(start_px[1] + (end_px[1] - start_px[1]) * ((step - 1) / steps))
-            self._move_relative(x - previous_x, y - previous_y, buttons=1)
-            time.sleep(duration_seconds / steps)
+            self._move_pixels(x - previous_x, y - previous_y, buttons=1)
+            self._sleep(duration_seconds / steps)
         self._send_mouse(0, 0, 0, 0)
 
     def scroll(self, point: Point, direction: str, amount: int = 5) -> None:
@@ -390,10 +408,13 @@ class NanoKvmSession:
     def press_home(self) -> None:
         for _ in range(6):
             self._send_mouse(0, 127, -127, 0)
-        time.sleep(0.1)
+            self._pace_pointer_report()
+        self._sleep(0.1)
         for _ in range(30):
             self._send_mouse(0, -127, 127, 0)
-        time.sleep(0.5)
+            self._pace_pointer_report()
+        self._sleep(0.5)
+        self._cursor_pixel = None
 
     def press_back(self) -> None:
         self._tap_key(0x29)
@@ -411,14 +432,29 @@ class NanoKvmSession:
         encoded = b64encode(frame.data).decode("ascii")
         return f"data:{frame.media_type};base64,{encoded}"
 
-    def _move_to(self, point: Point) -> None:
+    def move_cursor(self, point: Point) -> PointerMoveResult:
         if self._frame_size is None:
             raise NanoKvmError("frame size is unavailable for pointer calibration")
-        width, height = self._frame_size.width, self._frame_size.height
-        for _ in range(math.ceil(max(width, height) / 127) + 2):
-            self._send_mouse(0, -127, -127, 0)
+        started = time.perf_counter()
+        home_reports = self._home_pointer_top_left()
         target_x, target_y = self._point_pixels(point)
-        self._move_relative(round(target_x * 0.5), round(target_y * 0.5))
+        count_x, count_y = self._pixel_delta_to_hid_counts(target_x, target_y)
+        reports = self._move_counts(count_x, count_y)
+        self._cursor_pixel = (target_x, target_y)
+        return PointerMoveResult(
+            requested_point=point,
+            stream_pixel_x=target_x,
+            stream_pixel_y=target_y,
+            hid_count_x=count_x,
+            hid_count_y=count_y,
+            reports=home_reports + reports,
+            duration_ms=(time.perf_counter() - started) * 1000,
+            pixels_per_count_x=self.config.pointer_pixels_per_count_x,
+            pixels_per_count_y=self.config.pointer_pixels_per_count_y,
+        )
+
+    def _move_to(self, point: Point) -> None:
+        self.move_cursor(point)
 
     def _point_pixels(self, point: Point) -> tuple[int, int]:
         if self._frame_size is None:
@@ -427,14 +463,54 @@ class NanoKvmSession:
         y = max(0.0, min(1.0, point.y))
         return round(x * (self._frame_size.width - 1)), round(y * (self._frame_size.height - 1))
 
+    def _home_pointer_top_left(self) -> int:
+        if self._frame_size is None:
+            raise NanoKvmError("frame size is unavailable for pointer calibration")
+        width, height = self._frame_size.width, self._frame_size.height
+        count_x, count_y = self._pixel_delta_to_hid_counts(-width, -height)
+        reports = self._move_counts(count_x, count_y)
+        self._cursor_pixel = (0, 0)
+        return reports
+
+    def _pixel_delta_to_hid_counts(
+        self, delta_x: float, delta_y: float
+    ) -> tuple[int, int]:
+        return (
+            round(delta_x / self.config.pointer_pixels_per_count_x),
+            round(delta_y / self.config.pointer_pixels_per_count_y),
+        )
+
+    def _move_pixels(self, delta_x: int, delta_y: int, buttons: int = 0) -> int:
+        count_x, count_y = self._pixel_delta_to_hid_counts(delta_x, delta_y)
+        reports = self._move_counts(count_x, count_y, buttons)
+        if self._cursor_pixel is not None:
+            self._cursor_pixel = (
+                self._cursor_pixel[0] + delta_x,
+                self._cursor_pixel[1] + delta_y,
+            )
+        return reports
+
     def _move_relative(self, delta_x: int, delta_y: int, buttons: int = 0) -> None:
+        self._move_counts(delta_x, delta_y, buttons)
+        self._cursor_pixel = None
+
+    def _move_counts(self, delta_x: int, delta_y: int, buttons: int = 0) -> int:
         remaining_x, remaining_y = delta_x, delta_y
+        reports = 0
         while remaining_x or remaining_y:
-            step_x = max(-8, min(8, remaining_x))
-            step_y = max(-8, min(8, remaining_y))
+            step_x = max(-127, min(127, remaining_x))
+            step_y = max(-127, min(127, remaining_y))
             self._send_mouse(buttons, step_x, step_y, 0)
+            reports += 1
             remaining_x -= step_x
             remaining_y -= step_y
+            self._pace_pointer_report()
+        return reports
+
+    def _pace_pointer_report(self) -> None:
+        interval = self.config.pointer_report_interval_seconds
+        if interval:
+            self._sleep(interval)
 
     def _send_mouse(self, buttons: int, x: int, y: int, wheel: int) -> None:
         report = bytes((2, buttons & 0xFF, x & 0xFF, y & 0xFF, wheel & 0xFF))

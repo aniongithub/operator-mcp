@@ -88,7 +88,20 @@ terminal success only after visible verification, then returns to `operator>`.
 Use `Ctrl+C` to cancel the current command and `exit` or `quit` to stop.
 
 Other VS Code launch entries inspect local connection-file structure without
-network access and run focused or full tests with the devcontainer interpreter.
+network access, manually verify no-click cursor calibration, and run focused or
+full tests with the devcontainer interpreter.
+
+Manual cursor calibration uses measured stream-pixel-to-HID ratios and never
+sends a button report:
+
+```bash
+uv run operator-harness cursor-calibrate --interactive
+uv run operator-harness cursor-calibrate --x 0.5 --y 0.5 --pause-seconds 5
+```
+
+Defaults are independently configurable X/Y gains of 1.34 pixels per HID count
+and 35 ms pacing between signed-127 reports. Each target prints phone-normalized
+coordinates, mapped stream pixels, emitted HID counts, report count, and duration.
 
 ## Development
 

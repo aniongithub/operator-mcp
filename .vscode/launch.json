@@ -19,6 +19,22 @@
       "justMyCode": true
     },
     {
+      "name": "Harness: Cursor calibration",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "operator_harness",
+      "python": "${workspaceFolder}/.venv/bin/python",
+      "cwd": "${workspaceFolder}",
+      "args": [
+        "cursor-calibrate",
+        "--secrets-file",
+        "${workspaceFolder}/secrets.json",
+        "--interactive"
+      ],
+      "console": "integratedTerminal",
+      "justMyCode": true
+    },
+    {
       "name": "Harness: Inspect NanoKVM connection",
       "type": "debugpy",
       "request": "launch",
