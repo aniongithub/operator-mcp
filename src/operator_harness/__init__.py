@@ -11,6 +11,11 @@ from operator_harness.config import (
     NanoKvmCredentials,
     load_nanokvm_credentials,
 )
+from operator_harness.cursor_detection import (
+    CursorDetection,
+    CursorTemplate,
+    detect_green_cursor,
+)
 from operator_harness.contracts import (
     AgentLoop,
     CommandRunner,
@@ -53,6 +58,8 @@ __all__ = [
     "ActionParseError",
     "AgentLoop",
     "CommandRunner",
+    "CursorDetection",
+    "CursorTemplate",
     "Device",
     "DeviceAction",
     "ExperimentalAgentRunner",
@@ -88,6 +95,7 @@ __all__ = [
     "VerificationResult",
     "Verifier",
     "load_nanokvm_credentials",
+    "detect_green_cursor",
     "parse_mobile_use_response",
     "run_repl",
 ]
