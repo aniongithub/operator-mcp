@@ -5,6 +5,7 @@ import asyncio
 from collections.abc import Sequence
 
 from operator_harness.config import HarnessConfig
+from operator_harness.provider import OpenAICompatibleDecisionModel
 from operator_harness.repl import run_repl
 from operator_harness.runner import HarnessRunner
 
@@ -23,11 +24,11 @@ def build_parser() -> argparse.ArgumentParser:
 async def _main(args: argparse.Namespace) -> int:
     config = HarnessConfig.from_environment()
     if args.command == "check":
-        runner = HarnessRunner(config)
+        provider = OpenAICompatibleDecisionModel(config.provider)
         try:
-            model = await runner.provider.validate()
+            model = await provider.validate()
         finally:
-            await runner.provider.aclose()
+            await provider.aclose()
         print(f"OpenAI-compatible provider ready: {model}")
         return 0
     async with HarnessRunner(config) as runner:

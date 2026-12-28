@@ -39,6 +39,11 @@ class ProviderConfig:
     api_key: str | None = field(default=None, repr=False)
     headers: Mapping[str, str] = field(default_factory=dict, repr=False)
     timeout_seconds: float = 120.0
+    reasoning_effort: str | None = None
+    temperature: float = 1.0
+    top_p: float = 0.95
+    top_k: int = 64
+    max_completion_tokens: int = 2048
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "base_url", _base_url(self.base_url))
@@ -46,6 +51,12 @@ class ProviderConfig:
         object.__setattr__(self, "model", model)
         if self.timeout_seconds <= 0:
             raise ConfigurationError("provider timeout must be positive")
+        if self.reasoning_effort not in {None, "low", "medium", "high", "xhigh"}:
+            raise ConfigurationError("reasoning effort is invalid")
+        if not 0 <= self.temperature <= 2 or not 0 < self.top_p <= 1:
+            raise ConfigurationError("provider sampling values are invalid")
+        if self.top_k <= 0 or self.max_completion_tokens <= 0:
+            raise ConfigurationError("provider token limits must be positive")
 
     @classmethod
     def from_environment(cls) -> "ProviderConfig":
@@ -58,6 +69,13 @@ class ProviderConfig:
             api_key=os.environ.get("OPERATOR_OPENAI_API_KEY") or None,
             headers=_headers(os.environ.get("OPERATOR_OPENAI_HEADERS", "{}")),
             timeout_seconds=float(os.environ.get("OPERATOR_MODEL_TIMEOUT_SECONDS", "120")),
+            reasoning_effort=os.environ.get("OPERATOR_REASONING_EFFORT") or None,
+            temperature=float(os.environ.get("OPERATOR_TEMPERATURE", "1.0")),
+            top_p=float(os.environ.get("OPERATOR_TOP_P", "0.95")),
+            top_k=int(os.environ.get("OPERATOR_TOP_K", "64")),
+            max_completion_tokens=int(
+                os.environ.get("OPERATOR_MAX_COMPLETION_TOKENS", "2048")
+            ),
         )
 
 

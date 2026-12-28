@@ -246,16 +246,22 @@ class OpenAICompatibleDecisionModel:
         if self.model is None:
             raise ProviderError("provider must be validated before inference")
         system = "\n\n".join(part for part in (instructions, INTERRUPTION_POLICY) if part)
-        return {
+        payload: dict[str, Any] = {
             "model": self.model,
             "messages": [
                 {"role": "system", "content": system},
                 {"role": "user", "content": content},
             ],
             "tools": tools,
-            "tool_choice": {"type": "function", "function": {"name": tool_name}},
-            "temperature": 0,
+            "tool_choice": "required",
+            "temperature": self.config.temperature,
+            "top_p": self.config.top_p,
+            "top_k": self.config.top_k,
+            "max_completion_tokens": self.config.max_completion_tokens,
         }
+        if self.config.reasoning_effort is not None:
+            payload["reasoning_effort"] = self.config.reasoning_effort
+        return payload
 
     @staticmethod
     def _content(text: str, screenshot: bytes | None) -> list[dict[str, Any]]:

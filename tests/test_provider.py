@@ -60,6 +60,7 @@ async def test_discovers_model_and_parses_streamed_native_tool_call() -> None:
         payload = json.loads(request.content)
         assert payload["stream"] is True
         assert payload["tools"][0]["function"]["name"] == "choose_action"
+        assert payload["tool_choice"] == "required"
         image = payload["messages"][1]["content"][1]["image_url"]["url"]
         assert image.startswith("data:image/png;base64,")
         chunks = [

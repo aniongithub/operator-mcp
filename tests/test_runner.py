@@ -3,7 +3,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from operator_harness import HarnessConfig, HarnessRunner, ProviderConfig
+from operator_harness import DeviceConfig, HarnessConfig, HarnessRunner, ProviderConfig
 from operator_harness.provider import VisibleVerification
 
 
@@ -17,6 +17,7 @@ async def test_runner_requires_agent_and_independent_visible_verification(
                 base_url="https://provider.example/v1",
                 model="model",
             ),
+            device=DeviceConfig(serial="test-device"),
             trace_directory=tmp_path,
         )
     )
