@@ -4,17 +4,16 @@ build-backend = "hatchling.build"
 
 [project]
 name = "experimental-operator-harness"
-version = "0.1.0"
-description = "Pure-Python scratch harness for experimental operator loops"
+version = "0.2.0"
+description = "Portal-backed mobile operator harness for OpenAI-compatible models"
 readme = "README.md"
-requires-python = ">=3.12"
+requires-python = ">=3.12,<3.14"
 license = "MIT"
 authors = [{ name = "aniongithub" }]
 dependencies = [
     "httpx>=0.28,<1",
-    "pillow>=11,<13",
-    "pycryptodome>=3.21,<4",
-    "websocket-client>=1.8,<2",
+    "mobilerun==1.0.0",
+    "mobilerun-agents==0.1.0",
 ]
 
 [project.scripts]
@@ -22,7 +21,10 @@ operator-harness = "operator_harness.cli:main"
 
 [dependency-groups]
 dev = [
+    "mypy>=1.15,<2",
     "pytest>=8.3,<9",
+    "pytest-asyncio>=0.25,<1",
+    "ruff>=0.13,<1",
 ]
 
 [tool.hatch.build.targets.wheel]
@@ -31,3 +33,17 @@ packages = ["src/operator_harness"]
 [tool.pytest.ini_options]
 addopts = "-q"
 testpaths = ["tests"]
+asyncio_mode = "auto"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "B"]
+ignore = ["E501"]
+
+[tool.mypy]
+python_version = "3.12"
+packages = ["operator_harness"]
+ignore_missing_imports = true

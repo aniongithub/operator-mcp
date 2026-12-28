@@ -1,101 +1,51 @@
-"""Experimental UI-TARS mobile operator harness."""
+"""Portal-backed mobile operator harness."""
 
-from operator_harness.action_parser import (
-    ActionParseError,
-    ParsedModelStep,
-    parse_mobile_use_response,
-)
+# ruff: noqa: E402
+
+import os
+
+os.environ["DO_NOT_TRACK"] = "1"
+
 from operator_harness.config import (
-    ModelServiceConfig,
-    NanoKvmConnectionConfig,
-    NanoKvmCredentials,
-    load_nanokvm_credentials,
-)
-from operator_harness.cursor_detection import (
-    CursorDetection,
-    CursorTemplate,
-    detect_green_cursor,
-)
-from operator_harness.contracts import (
-    AgentLoop,
-    CommandRunner,
-    Device,
-    FrameSource,
-    Geometry,
-    ModelClient,
-    Verifier,
-)
-from operator_harness.model import (
-    LocalUiTarsClient,
-    ModelMetrics,
-    ModelServiceError,
-    Verification,
-)
-from operator_harness.nanokvm import NanoKvmError, NanoKvmSession
-from operator_harness.repl import run_repl
-from operator_harness.runner import ExperimentalAgentRunner, UnavailableCommandRunner
-from operator_harness.trace import TraceRecorder
-from operator_harness.types import (
-    DeviceAction,
-    Frame,
+    ConfigurationError,
+    DeviceConfig,
     HarnessConfig,
-    MobileActionName,
-    ModelRequest,
-    ModelResponse,
-    Point,
-    PHONE_VIEWPORT,
-    ProgressEvent,
-    ProgressStage,
-    ProgressStatus,
-    RunResult,
-    Size,
-    UiTarsProfile,
-    Viewport,
-    VerificationResult,
+    ProviderConfig,
 )
+from operator_harness.device import (
+    AdbStateOracle,
+    AndroidState,
+    DeviceConnectionError,
+    PortalDeviceSession,
+    discover_usb_serial,
+)
+from operator_harness.geometry import CoordinateAdapter, NormalizedPoint
+from operator_harness.provider import (
+    OpenAICompatibleDecisionModel,
+    ProviderCapabilityError,
+    ProviderError,
+    ProviderMetrics,
+    VisibleVerification,
+)
+from operator_harness.runner import HarnessRunner, RunResult
 
 __all__ = [
-    "ActionParseError",
-    "AgentLoop",
-    "CommandRunner",
-    "CursorDetection",
-    "CursorTemplate",
-    "Device",
-    "DeviceAction",
-    "ExperimentalAgentRunner",
-    "Frame",
-    "FrameSource",
-    "Geometry",
+    "AdbStateOracle",
+    "AndroidState",
+    "ConfigurationError",
+    "CoordinateAdapter",
+    "DeviceConfig",
+    "DeviceConnectionError",
     "HarnessConfig",
-    "LocalUiTarsClient",
-    "MobileActionName",
-    "ModelClient",
-    "ModelRequest",
-    "ModelResponse",
-    "ModelMetrics",
-    "ModelServiceConfig",
-    "ModelServiceError",
-    "NanoKvmConnectionConfig",
-    "NanoKvmCredentials",
-    "NanoKvmError",
-    "NanoKvmSession",
-    "ParsedModelStep",
-    "Point",
-    "PHONE_VIEWPORT",
-    "ProgressEvent",
-    "ProgressStage",
-    "ProgressStatus",
+    "HarnessRunner",
+    "NormalizedPoint",
+    "OpenAICompatibleDecisionModel",
+    "PortalDeviceSession",
+    "ProviderCapabilityError",
+    "ProviderConfig",
+    "ProviderError",
+    "ProviderMetrics",
     "RunResult",
-    "Size",
-    "TraceRecorder",
-    "UiTarsProfile",
-    "Viewport",
-    "UnavailableCommandRunner",
-    "Verification",
-    "VerificationResult",
-    "Verifier",
-    "load_nanokvm_credentials",
-    "detect_green_cursor",
-    "parse_mobile_use_response",
-    "run_repl",
+    "VisibleVerification",
+    "discover_usb_serial",
 ]

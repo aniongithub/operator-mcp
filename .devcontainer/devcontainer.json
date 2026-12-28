@@ -1,21 +1,19 @@
 {
-  "name": "experimental-operator-harness",
+  "name": "portal-operator-harness",
   "dockerComposeFile": [
     "docker-compose.yml",
     "docker-compose.worktree.yml"
   ],
   "service": "app",
-  "runServices": [
-    "app",
-    "model"
-  ],
+  "runServices": ["app"],
   "workspaceFolder": "/workspaces/operator",
   "initializeCommand": "bash .devcontainer/init.sh",
   "remoteUser": "vscode",
   "containerEnv": {
     "SHELL": "/bin/bash",
     "UV_CACHE_DIR": "/tmp/uv-cache",
-    "UV_LINK_MODE": "copy"
+    "UV_LINK_MODE": "copy",
+    "DO_NOT_TRACK": "1"
   },
   "shutdownAction": "stopCompose",
   "customizations": {

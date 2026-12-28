@@ -4,6 +4,9 @@ set -euo pipefail
 readonly script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 readonly output_file="${script_dir}/docker-compose.worktree.yml"
 
+mkdir -p .operator-adb
+chmod 700 .operator-adb
+
 if [[ ! -f .git ]]; then
     cp "${script_dir}/docker-compose.worktree.yml.in" "${output_file}"
     exit 0

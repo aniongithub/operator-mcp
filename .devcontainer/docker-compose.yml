@@ -6,79 +6,11 @@ services:
     command: sleep infinity
     init: true
     network_mode: host
-    extra_hosts:
-      - model:127.0.0.1
     volumes:
       - type: bind
         source: ..
         target: /workspaces/operator
         consistency: cached
-
-  model-download:
-    profiles:
-      - inference
-    image: nvcr.io/nvidia/vllm:26.01-py3
-    command:
-      - bash
-      - -c
-      - |
-        set -o pipefail
-        python3 /workspaces/operator/.devcontainer/model-download.py \
-          2>&1 | tee "/workspaces/operator/.operator-download-$${CONFIG_ID}.log"
-    init: true
-    env_file:
-      - model.env
-    environment:
-      HF_HOME: /models
-      HF_HUB_DISABLE_XET: "1"
-    volumes:
       - type: bind
-        source: ${HOME}/.cache/huggingface
-        target: /models
-      - type: bind
-        source: ..
-        target: /workspaces/operator
-        consistency: cached
-
-  model:
-    profiles:
-      - inference
-    image: nvcr.io/nvidia/vllm:26.01-py3
-    command:
-      - bash
-      - -c
-      - |
-        set -o pipefail
-        python3 /workspaces/operator/.devcontainer/model-serve.py \
-          2>&1 | tee "/workspaces/operator/.operator-model-$${CONFIG_ID}.log"
-    depends_on:
-      model-download:
-        condition: service_completed_successfully
-    gpus: all
-    ipc: host
-    network_mode: host
-    init: true
-    restart: unless-stopped
-    env_file:
-      - model.env
-    environment:
-      HF_HOME: /models
-      HF_HUB_OFFLINE: "1"
-      TRANSFORMERS_OFFLINE: "1"
-    volumes:
-      - type: bind
-        source: ${HOME}/.cache/huggingface
-        target: /models
-        read_only: true
-      - type: bind
-        source: ..
-        target: /workspaces/operator
-        consistency: cached
-    healthcheck:
-      test:
-        - CMD-SHELL
-        - "python3 -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:$${PORT}/v1/models', timeout=2)\""
-      interval: 10s
-      timeout: 5s
-      retries: 180
-      start_period: 60s
+        source: ../.operator-adb
+        target: /home/vscode/.android

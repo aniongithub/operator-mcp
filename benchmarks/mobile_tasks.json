@@ -1,12 +1,9 @@
 {
   "schema_version": 1,
-  "suite": "native-mobile-readonly-v1",
-  "matrix_enabled": false,
-  "matrix_gate": "Complete the configurable service architecture and 7B optimization baseline first.",
+  "suite": "portal-openai-compatible-v1",
   "default_evidence_policy": {
-    "frames": ["before", "after", "failure"],
-    "storage": "host-local",
-    "sanitize": ["credentials", "cookies", "hostnames", "typed-sensitive-content"],
+    "storage": "host-local-summary",
+    "sanitize": ["tasks", "model-output", "screens", "credentials", "tokens", "typed-content"],
     "external_upload": false
   },
   "tasks": [

@@ -1,45 +1,33 @@
-from io import BytesIO
 import json
-from pathlib import Path
+import time
 
-from PIL import Image
-
-from operator_harness import (
-    DeviceAction,
-    Frame,
-    MobileActionName,
-    Size,
-    TraceRecorder,
-)
+from operator_harness.provider import ProviderMetrics
+from operator_harness.trace import TraceWriter
 
 
-def test_trace_redacts_typed_content_and_never_stores_task(tmp_path: Path) -> None:
-    task = "open youtube and search for private-query"
-    trace = TraceRecorder(tmp_path, task)
-    trace.action(DeviceAction(MobileActionName.TYPE, {"content": "private-query"}))
-    trace.close()
+def test_trace_is_sanitized(tmp_path) -> None:
+    task = "private task text"
+    answer = "private answer"
+    reason = "private visible evidence"
 
-    content = trace.path.read_text(encoding="utf-8")
-    records = [json.loads(line) for line in content.splitlines()]
+    path = TraceWriter(tmp_path).write(
+        task=task,
+        success=True,
+        steps=2,
+        started_at=time.perf_counter(),
+        answer=answer,
+        verification_passed=True,
+        verification_reason=reason,
+        final_package="com.example.private",
+        decisions=(0, 1),
+        metrics=(ProviderMetrics(total_ms=10, streamed=True),),
+    )
 
-    assert task not in content
-    assert "private-query" not in content
-    assert records[1]["arguments"]["content"]["redacted"] is True
-
-
-def test_trace_saves_only_selected_before_and_latest_after_frames(
-    tmp_path: Path,
-) -> None:
-    image = Image.new("RGB", (2, 2), "black")
-    data = BytesIO()
-    image.save(data, format="JPEG")
-    frame = Frame(data=data.getvalue(), size=Size(2, 2), media_type="image/jpeg")
-    trace = TraceRecorder(tmp_path, "task")
-
-    trace.frame(frame, "observe")
-    trace.frame(frame, "observe")
-    trace.frame(frame, "re-observe")
-    trace.close()
-
-    evidence = tmp_path / "evidence" / trace.trace_id
-    assert sorted(path.name for path in evidence.iterdir()) == ["after.jpg", "before.jpg"]
+    raw = path.read_text(encoding="utf-8")
+    payload = json.loads(raw)
+    assert task not in raw
+    assert answer not in raw
+    assert reason not in raw
+    assert "com.example.private" not in raw
+    assert payload["success"] is True
+    assert payload["decisions"] == [0, 1]

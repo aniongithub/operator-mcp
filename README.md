@@ -1,115 +1,67 @@
-# Experimental Python Operator Harness
+# Portal operator harness
 
-This repository is a focused pure-Python experiment for deriving the eventual
-Chassis mobile-operator contracts. It is not a parallel generic runtime.
+A small experimental mobile-agent harness built on maintained Mobilerun seams:
 
-The harness accepts opaque natural-language tasks such as `open youtube and
-search for <foo>`. It does not encode task- or app-specific workflows. UI-TARS
-`MOBILE_USE` observes the current phone frame and chooses each action dynamically.
+- **Device:** one physical Android phone over USB/ADB with the hardened Mobilerun Portal required.
+- **Observation/action:** fused accessibility tree + screenshot through `mobilerun-core`; semantic element actions with coordinate fallback.
+- **Agent workflow:** `mobilerun-agents` selection, response repair, unchanged/repeated/cycle guards, and bounded execution.
+- **Model:** any user-configured OpenAI-compatible `/v1` endpoint supporting multimodal chat completions and native function/tool calls.
 
-## Runtime path
+There is no NanoKVM transport, HID calibration, bundled model server, model downloader, checkpoint lifecycle, or provider-specific action dialect.
 
-The direct interactive path contains:
+## Development container
 
-- NanoKVM HTTP authentication using repository-root `secrets.json`.
-- Persistent latest-frame MJPEG ingestion.
-- A bounded compressed-frame ring with sequence, timestamps, age, hashes,
-  motion classification, dropped-frame accounting, and stable-keyframe selection.
-- Persistent WebSocket HID input using NanoKVM relative-mouse and keyboard reports.
-- Frame-relative point calibration for click, long press, drag, and scroll.
-- A local OpenAI-compatible UI-TARS `MOBILE_USE` client.
-- Strict parsing of `click`, `long_press`, `type`, `scroll`, `open_app`, `drag`,
-  `press_home`, `press_back`, and `finished`.
-- An observe/infer/validate/act/settle/re-observe/verify loop.
-- Post-action first-visible-change and stable-frame waits instead of fixed sleeps.
-- Terminal progress events with per-stage latency measurements and cancellation.
-- Sanitized JSONL traces in `.operator-traces/`; tasks, frames, model text, typed
-  content, cookies, and credentials are represented only by hashes or metadata.
-
-NanoKVM MCP is explicitly out of scope. Normal runs are vision-only: ADB is not
-an observation, action, verification, or fallback path, and ADB-derived data
-never enters model context or determines production success.
-
-The devcontainer Compose project declares a one-shot `model-download` service
-and a GPU-enabled NVIDIA vLLM `model` service for
-`ByteDance-Seed/UI-TARS-1.5-7B`. Acquisition resumes into the host directory
-`$HOME/.cache/huggingface`, verifies all seven LFS shard hashes, and writes a
-host-persistent marker. Serving starts only after successful verification, mounts
-the cache read-only, and runs with Hugging Face offline mode. Rebuilding the
-container therefore does not redownload the checkpoint. The app reaches the
-loopback-only service as `http://model:8000/v1`; public model URLs are rejected
-so phone screenshots cannot be sent to a remote service.
-
-Sanitized traces and runtime logs also persist on the host under the repository
-bind mount (`.operator-traces/` and `.operator-vllm.log`) and are git-ignored.
-
-Exactly one configurable model service owns the GPU. Select a record from
-`.devcontainer/model-configs/`, then recreate `.devcontainer/model/devcontainer.json`:
+All development and validation runs inside the devcontainer. The repository is bind-mounted from the host, so source and traces survive rebuilds. The container includes ADB but does not start or manage a model server.
 
 ```bash
-python3 .devcontainer/switch-model-config.py ui-tars-1.5-7b-bf16-compiled
+# Open in the devcontainer, then:
+uv sync --all-groups
+cp .env.example .env
 ```
 
-The approved 20-task library and staged model matrix are data in `benchmarks/`.
-The full matrix remains gated until a configuration passes the five-task smoke.
+## Phone setup
 
-## Local configuration
+1. Connect exactly one physical Android phone over USB.
+2. Enable USB debugging and authorize the container's ADB key.
+3. Install and harden Mobilerun Portal (`com.mobilerun.portal`).
+4. Enable its accessibility service and IME. The harness requires Portal and does not fall back to raw ADB screenshots or coordinate-only automation.
 
-`secrets.json` is git-ignored and must contain string values:
+Set `OPERATOR_ADB_SERIAL` only when more than one authorized USB device is attached.
 
-```json
-{
-  "hostname": "your-nanokvm.local",
-  "username": "local-user",
-  "password": "local-password"
-}
-```
+## OpenAI-compatible endpoint
 
-Only the file path is kept in ordinary configuration. The file is loaded at
-connection establishment, and hostname, username, password, cookies, and raw
-secrets must never enter model requests, logs, traces, fixtures, or errors.
-
-The Compose model service uses served model name `ui-tars`. Another local or
-private endpoint can be selected with `UI_TARS_BASE_URL`, `UI_TARS_MODEL`, and
-`UI_TARS_API_KEY`.
-
-## Interactive use
-
-Open the repository in its devcontainer and select **Harness: Interactive
-terminal** in VS Code, or run:
+Configure `.env` or equivalent environment variables:
 
 ```bash
-uv sync --group dev
-uv run operator-harness repl --secrets-file secrets.json
+OPERATOR_OPENAI_BASE_URL=http://127.0.0.1:1234/v1
+OPERATOR_OPENAI_MODEL=your-loaded-model-id
+OPERATOR_OPENAI_API_KEY=
+OPERATOR_OPENAI_HEADERS={}
 ```
 
-The prompt waits for one command at a time, streams each measured stage, reports
-terminal success only after visible verification, then returns to `operator>`.
-Use `Ctrl+C` to cancel the current command and `exit` or `quit` to stop.
+The base URL may be local, private, or public. The harness validates `/v1/models`, verifies the configured model ID, sends screenshot + structured Portal state, and requires native tool calls. Streaming is used when supported and falls back to non-streaming tool calls when necessary. Unsupported multimodal/tool behavior fails explicitly.
 
-Other VS Code launch entries inspect local connection-file structure without
-network access, manually verify no-click cursor calibration, and run focused or
-full tests with the devcontainer interpreter.
+LM Studio works when its OpenAI-compatible server is enabled and the loaded model supports image input and tool calls. The harness never starts, stops, or downloads models.
 
-Manual cursor calibration uses measured stream-pixel-to-HID ratios and never
-sends a button report:
+## Run
 
 ```bash
-uv run operator-harness cursor-calibrate --interactive
-uv run operator-harness cursor-calibrate --x 0.5 --y 0.5 --pause-seconds 5
+uv run operator-harness check
+uv run operator-harness repl
 ```
 
-Defaults are independently configurable X/Y gains of 1.34 pixels per HID count
-and 35 ms pacing between signed-127 reports. Each target prints phone-normalized
-coordinates, mapped stream pixels, emitted HID counts, report count, and duration.
+The REPL keeps the Portal device and provider connection open across tasks. Each task begins from an ADB-verified Home workspace. Unrelated reversible popups may be dismissed; authentication, MFA, CAPTCHA, required permissions, purchases, deletion, messages, and other consequential actions are never approved automatically.
 
-## Development
+## Evidence and privacy
+
+`.operator-traces/` contains one sanitized JSON summary per task. It stores hashes, step counts, selected-option indices, and provider timing/token telemetry. It does **not** store task text, screenshots, accessibility trees, model output, typed content, Portal tokens, API keys, or custom authentication headers. `DO_NOT_TRACK=1` is enforced before Mobilerun imports so its optional PostHog telemetry cannot receive raw task goals.
+
+The maintained 20-task read-only library is `benchmarks/mobile_tasks.json`.
+
+## Validation
 
 ```bash
 uv run pytest
-uv build
+uv run ruff check .
+uv run mypy
 ```
-
-The devcontainer initialization supports linked Git worktrees by mounting the
-shared Git directory. `.devcontainer/model/devcontainer.json` targets the model
-service independently for long image/model provisioning and readiness checks.
