@@ -38,8 +38,8 @@ class HarnessRunner:
         selector = DecisionSelector(self.provider, vision="on")
         self._operator = AgentOperator(
             selector=selector,
-            record=False,
-            full_evidence=False,
+            record=True,
+            full_evidence=True,
             mask_screens=True,
             mask_recordings=True,
         )
@@ -50,7 +50,13 @@ class HarnessRunner:
         await self.provider.aclose()
         self._operator = None
 
-    async def run(self, task: str) -> RunResult:
+    async def run(
+        self,
+        task: str,
+        *,
+        max_steps: int | None = None,
+        timeout_seconds: float | None = None,
+    ) -> RunResult:
         if not task.strip():
             raise ValueError("task must not be empty")
         if self._operator is None or self._session.device is None:
@@ -62,8 +68,8 @@ class HarnessRunner:
         execution = await self._operator.do(
             self._session.device,
             task,
-            max_steps=self.config.max_steps,
-            timeout=self.config.provider.timeout_seconds,
+            max_steps=max_steps or self.config.max_steps,
+            timeout=timeout_seconds or self.config.provider.timeout_seconds,
         )
         screen = await ScreenProvider(self._session.device, mask=True).observe(
             screenshot=True
@@ -84,6 +90,8 @@ class HarnessRunner:
             verification_passed=verification.passed,
             verification_reason=verification.reason,
             final_package=state.resumed_package,
+            trajectory_path=execution.trajectory_path,
+            evidence=screen.screenshot,
             decisions=tuple(self.provider.decision_history[decision_start:]),
             metrics=tuple(self.provider.metrics_history[metric_start:]),
         )

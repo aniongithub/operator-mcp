@@ -19,6 +19,8 @@ def test_trace_is_sanitized(tmp_path) -> None:
         verification_passed=True,
         verification_reason=reason,
         final_package="com.example.private",
+        trajectory_path="private/trajectory/path",
+        evidence=b"masked-pixels",
         decisions=(0, 1),
         metrics=(ProviderMetrics(total_ms=10, streamed=True),),
     )
@@ -29,5 +31,7 @@ def test_trace_is_sanitized(tmp_path) -> None:
     assert answer not in raw
     assert reason not in raw
     assert "com.example.private" not in raw
+    assert "private/trajectory/path" not in raw
+    assert (tmp_path / payload["evidence_file"]).read_bytes() == b"masked-pixels"
     assert payload["success"] is True
     assert payload["decisions"] == [0, 1]

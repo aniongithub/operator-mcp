@@ -25,6 +25,8 @@ class RunSummary:
     verification_passed: bool
     verification_reason_sha256: str | None
     final_package_sha256: str
+    trajectory_sha256: str | None
+    evidence_file: str | None
     decisions: tuple[int | None, ...]
     provider_metrics: tuple[ProviderMetrics, ...]
 
@@ -44,11 +46,17 @@ class TraceWriter:
         verification_passed: bool,
         verification_reason: str,
         final_package: str,
+        trajectory_path: str | None,
+        evidence: bytes | None,
         decisions: tuple[int | None, ...],
         metrics: tuple[ProviderMetrics, ...],
     ) -> Path:
         self.directory.mkdir(parents=True, exist_ok=True)
         trace_id = uuid4().hex
+        evidence_file = None
+        if evidence is not None:
+            evidence_file = f"{trace_id}.png"
+            (self.directory / evidence_file).write_bytes(evidence)
         summary = RunSummary(
             trace_id=trace_id,
             task_sha256=_digest(task),
@@ -61,6 +69,8 @@ class TraceWriter:
                 _digest(verification_reason) if verification_reason else None
             ),
             final_package_sha256=_digest(final_package),
+            trajectory_sha256=_digest(trajectory_path) if trajectory_path else None,
+            evidence_file=evidence_file,
             decisions=decisions,
             provider_metrics=metrics,
         )

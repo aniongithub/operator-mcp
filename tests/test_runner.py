@@ -41,7 +41,12 @@ async def test_runner_requires_agent_and_independent_visible_verification(
 
     class Operator:
         async def do(self, device, task, max_steps, timeout):
-            return SimpleNamespace(success=True, answer="claimed done", steps=2)
+            return SimpleNamespace(
+                success=True,
+                answer="claimed done",
+                steps=2,
+                trajectory_path="private/run/path",
+            )
 
     class Snapshot:
         ui = SimpleNamespace(formatted_text="visible state")
