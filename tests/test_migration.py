@@ -54,3 +54,12 @@ def test_compose_contains_only_the_app_service() -> None:
     assert "  model:" not in compose
     assert "model-download" not in compose
     assert "nvcr.io" not in compose
+
+
+def test_compose_uses_narrow_hotplug_safe_usb_passthrough() -> None:
+    compose = (ROOT / ".devcontainer/docker-compose.yml").read_text(encoding="utf-8")
+    assert "source: /dev/bus/usb" in compose
+    assert "target: /dev/bus/usb" in compose
+    assert '"c 189:* rmw"' in compose
+    assert '      - "46"' in compose
+    assert "privileged:" not in compose

@@ -22,9 +22,11 @@ cp .env.example .env
 ## Phone setup
 
 1. Connect exactly one physical Android phone over USB.
-2. Enable USB debugging and authorize the container's ADB key.
+2. Enable USB debugging and authorize the container's persisted ADB key.
 3. Install and harden Mobilerun Portal (`com.mobilerun.portal`).
 4. Enable its accessibility service and IME. The harness requires Portal and does not fall back to raw ADB screenshots or coordinate-only automation.
+
+The devcontainer bind-mounts `/dev/bus/usb`, grants only USB character devices (`c 189:* rmw`), and adds host supplementary group GID `46`. On this host, GID 46 is `plugdev` and the Pixel USB node is group-readable/writable. If another host uses a different group for `/dev/bus/usb`, update `group_add` to that host GID; do not use privileged mode. Mounting the USB bus directory, rather than one device node, keeps reconnects and post-reboot device-number changes visible.
 
 Set `OPERATOR_ADB_SERIAL` only when more than one authorized USB device is attached.
 
