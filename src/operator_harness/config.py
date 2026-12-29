@@ -44,6 +44,7 @@ class ProviderConfig:
     top_p: float = 0.95
     top_k: int = 64
     max_completion_tokens: int = 2048
+    timeout_multiplier: float = 1.0
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "base_url", _base_url(self.base_url))
@@ -57,6 +58,12 @@ class ProviderConfig:
             raise ConfigurationError("provider sampling values are invalid")
         if self.top_k <= 0 or self.max_completion_tokens <= 0:
             raise ConfigurationError("provider token limits must be positive")
+        if self.timeout_multiplier <= 0:
+            raise ConfigurationError("timeout multiplier must be positive")
+
+    @property
+    def effective_timeout_seconds(self) -> float:
+        return self.timeout_seconds * self.timeout_multiplier
 
     @classmethod
     def from_environment(cls) -> "ProviderConfig":
@@ -75,6 +82,9 @@ class ProviderConfig:
             top_k=int(os.environ.get("OPERATOR_TOP_K", "64")),
             max_completion_tokens=int(
                 os.environ.get("OPERATOR_MAX_COMPLETION_TOKENS", "2048")
+            ),
+            timeout_multiplier=float(
+                os.environ.get("OPERATOR_TIMEOUT_MULTIPLIER", "1")
             ),
         )
 

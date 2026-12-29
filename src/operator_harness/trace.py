@@ -21,6 +21,7 @@ class RunSummary:
     success: bool
     steps: int | None
     duration_ms: float
+    timeout_multiplier: float
     answer_sha256: str | None
     verification_passed: bool
     verification_reason_sha256: str | None
@@ -42,6 +43,7 @@ class TraceWriter:
         success: bool,
         steps: int | None,
         started_at: float,
+        timeout_multiplier: float,
         answer: str | None,
         verification_passed: bool,
         verification_reason: str,
@@ -63,6 +65,7 @@ class TraceWriter:
             success=success,
             steps=steps,
             duration_ms=(time.perf_counter() - started_at) * 1000,
+            timeout_multiplier=timeout_multiplier,
             answer_sha256=_digest(answer) if answer else None,
             verification_passed=verification_passed,
             verification_reason_sha256=(

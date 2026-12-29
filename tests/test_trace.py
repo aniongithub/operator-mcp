@@ -15,6 +15,7 @@ def test_trace_is_sanitized(tmp_path) -> None:
         success=True,
         steps=2,
         started_at=time.perf_counter(),
+        timeout_multiplier=2.0,
         answer=answer,
         verification_passed=True,
         verification_reason=reason,
@@ -34,4 +35,5 @@ def test_trace_is_sanitized(tmp_path) -> None:
     assert "private/trajectory/path" not in raw
     assert (tmp_path / payload["evidence_file"]).read_bytes() == b"masked-pixels"
     assert payload["success"] is True
+    assert payload["timeout_multiplier"] == 2.0
     assert payload["decisions"] == [0, 1]

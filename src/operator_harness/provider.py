@@ -61,7 +61,7 @@ class OpenAICompatibleDecisionModel:
             headers["Authorization"] = f"Bearer {config.api_key}"
         self._client = httpx.AsyncClient(
             base_url=config.base_url,
-            timeout=config.timeout_seconds,
+            timeout=config.effective_timeout_seconds,
             headers=headers,
             trust_env=False,
         )

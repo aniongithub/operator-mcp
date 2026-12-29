@@ -17,6 +17,16 @@ def test_provider_accepts_arbitrary_openai_compatible_url() -> None:
     assert "secret" not in repr(config)
 
 
+def test_provider_timeout_multiplier_applies_to_requests() -> None:
+    config = ProviderConfig(
+        base_url="http://localhost:1234/v1",
+        timeout_seconds=120,
+        timeout_multiplier=2,
+    )
+
+    assert config.effective_timeout_seconds == 240
+
+
 def test_provider_preserves_existing_v1_path() -> None:
     assert ProviderConfig(base_url="http://127.0.0.1:1234/v1").base_url == (
         "http://127.0.0.1:1234/v1"

@@ -79,7 +79,10 @@ class HarnessRunner:
             self._session.device,
             task,
             max_steps=max_steps or self.config.max_steps,
-            timeout=timeout_seconds or self.config.provider.timeout_seconds,
+            timeout=(
+                (timeout_seconds or self.config.provider.timeout_seconds)
+                * self.config.provider.timeout_multiplier
+            ),
         )
         screen = await ScreenProvider(self._session.device, mask=True).observe(
             screenshot=True
@@ -96,6 +99,7 @@ class HarnessRunner:
             success=success,
             steps=execution.steps,
             started_at=started,
+            timeout_multiplier=self.config.provider.timeout_multiplier,
             answer=execution.answer,
             verification_passed=verification.passed,
             verification_reason=verification.reason,
