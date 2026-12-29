@@ -1,4 +1,5 @@
 import json
+from pathlib import Path
 
 import httpx
 import pytest
@@ -14,6 +15,7 @@ from operator_harness import (
     ProviderCapabilityError,
     ProviderConfig,
 )
+from operator_harness.trace import TraceSession
 
 
 async def configured_model(handler, *, model_name="vision-model"):
@@ -200,3 +202,119 @@ async def test_missing_native_tool_call_is_a_capability_error() -> None:
             await model.decide(decision_input())
     finally:
         await model.aclose()
+
+
+def read_events(path: Path) -> list[dict]:
+    return [
+        json.loads(line)
+        for line in path.read_text(encoding="utf-8").splitlines()
+    ]
+
+
+@pytest.mark.asyncio
+async def test_abstain_explanation_and_stream_are_recoverable_from_full_trace(
+    tmp_path,
+) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/models"):
+            return httpx.Response(200, json={"data": [{"id": "vision-model"}]})
+        chunk = {
+            "choices": [
+                {
+                    "delta": {
+                        "reasoning_content": "No safe candidate fits.",
+                        "tool_calls": [
+                            {
+                                "index": 0,
+                                "function": {
+                                    "name": "choose_action",
+                                    "arguments": json.dumps(
+                                        {
+                                            "abstain": True,
+                                            "thought": "blocked by stale screen",
+                                        }
+                                    ),
+                                },
+                            }
+                        ],
+                    }
+                }
+            ]
+        }
+        body = f"data: {json.dumps(chunk)}\n\ndata: [DONE]\n\n"
+        return httpx.Response(
+            200, text=body, headers={"content-type": "text/event-stream"}
+        )
+
+    model = await configured_model(handler)
+    trace = TraceSession(tmp_path, "full", "private task")
+    model.set_trace(trace)
+    try:
+        await model.validate()
+        decision = await model.decide(decision_input())
+    finally:
+        await model.aclose()
+
+    assert decision is not None and decision.option_index is None
+    events = read_events(trace.events_path)
+    assert any(
+        event["kind"] == "provider.stream.chunk"
+        and "No safe candidate fits." in event["raw"]
+        for event in events
+    )
+    selector = next(event for event in events if event["kind"] == "selector.output")
+    assert selector["parsed"]["thought"] == "blocked by stale screen"
+    assert selector["abstained"] is True
+    request = next(event for event in events if event["kind"] == "provider.request")
+    assert request["payload"]["messages"][1]["content"][0]["text"].startswith("Goal:")
+    assert request["evidence_files"]
+
+
+@pytest.mark.asyncio
+async def test_missing_tool_response_and_body_are_recoverable_from_full_trace(
+    tmp_path,
+) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/models"):
+            return httpx.Response(200, json={"data": [{"id": "vision-model"}]})
+        payload = json.loads(request.content)
+        if payload.get("stream") is True:
+            return httpx.Response(422, json={"error": "streaming tools unsupported"})
+        return httpx.Response(
+            200,
+            json={
+                "id": "response-123",
+                "choices": [
+                    {
+                        "message": {
+                            "content": "I cannot emit the requested tool.",
+                            "reasoning_content": "Malformed provider response.",
+                        }
+                    }
+                ],
+            },
+        )
+
+    model = await configured_model(handler)
+    trace = TraceSession(tmp_path, "full", "private task")
+    model.set_trace(trace)
+    try:
+        await model.validate()
+        with pytest.raises(ProviderCapabilityError, match="required choose_action"):
+            await model.decide(decision_input())
+    finally:
+        await model.aclose()
+
+    events = read_events(trace.events_path)
+    body = next(
+        event
+        for event in events
+        if event["kind"] == "provider.response.body" and "body" in event
+    )
+    assert body["body"]["id"] == "response-123"
+    assert body["body"]["choices"][0]["message"]["reasoning_content"] == (
+        "Malformed provider response."
+    )
+    error = next(event for event in events if event["kind"] == "provider.error")
+    assert error["error_type"] == "ProviderCapabilityError"
+    assert "choose_action" in error["error_message"]

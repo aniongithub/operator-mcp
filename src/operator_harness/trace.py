@@ -1,17 +1,33 @@
-"""Sanitized run summaries; no task text, screen content, model output, or secrets."""
+"""Local task traces for experiments and future sanitized production runs."""
 
+from __future__ import annotations
+
+import base64
 import hashlib
 import json
+import shutil
 import time
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, is_dataclass
 from pathlib import Path
+from typing import Any, cast
 from uuid import uuid4
-
-from operator_harness.provider import ProviderMetrics
 
 
 def _digest(value: str) -> str:
     return hashlib.sha256(value.encode("utf-8")).hexdigest()
+
+
+def _json_value(value: object) -> object:
+    if is_dataclass(value):
+        return asdict(cast(Any, value))
+    model_dump = getattr(value, "model_dump", None)
+    if callable(model_dump):
+        return model_dump(mode="json")
+    if isinstance(value, Path):
+        return str(value)
+    if isinstance(value, bytes):
+        return {"bytes": len(value), "sha256": hashlib.sha256(value).hexdigest()}
+    raise TypeError(f"unsupported trace value: {type(value).__name__}")
 
 
 @dataclass(frozen=True, slots=True)
@@ -29,10 +45,117 @@ class RunSummary:
     trajectory_sha256: str | None
     evidence_file: str | None
     decisions: tuple[int | None, ...]
-    provider_metrics: tuple[ProviderMetrics, ...]
+    provider_metrics: tuple[object, ...]
+
+
+class TraceSession:
+    """Append-only full or sanitized trace for one task."""
+
+    def __init__(self, directory: Path, mode: str, task: str) -> None:
+        self.trace_id = uuid4().hex
+        self.mode = mode
+        self.root = directory / self.trace_id
+        self.root.mkdir(parents=True, exist_ok=False)
+        self.events_path = self.root / "events.jsonl"
+        self.started_at = time.perf_counter()
+        self._sequence = 0
+        self.record(
+            "task.start",
+            task=(task if mode == "full" else None),
+            task_sha256=_digest(task),
+            trace_mode=mode,
+        )
+
+    def record(self, kind: str, **data: object) -> None:
+        self._sequence += 1
+        row = {
+            "sequence": self._sequence,
+            "at": time.time(),
+            "kind": kind,
+            **data,
+        }
+        with self.events_path.open("a", encoding="utf-8") as file:
+            file.write(
+                json.dumps(
+                    row,
+                    default=_json_value,
+                    ensure_ascii=False,
+                    separators=(",", ":"),
+                )
+                + "\n"
+            )
+
+    def write_evidence(self, name: str, data: bytes | None) -> str | None:
+        if data is None:
+            return None
+        evidence = self.root / "evidence"
+        evidence.mkdir(exist_ok=True)
+        path = evidence / name
+        path.write_bytes(data)
+        return str(path.relative_to(self.root))
+
+    def record_provider_request(
+        self,
+        call_id: str,
+        purpose: str,
+        endpoint: str,
+        payload: dict[str, Any],
+    ) -> None:
+        evidence_files: list[str] = []
+        if self.mode == "full":
+            for message_index, message in enumerate(payload.get("messages") or ()):
+                for part_index, part in enumerate(message.get("content") or ()):
+                    if not isinstance(part, dict) or part.get("type") != "image_url":
+                        continue
+                    url = (part.get("image_url") or {}).get("url")
+                    if not isinstance(url, str) or ";base64," not in url:
+                        continue
+                    try:
+                        image = base64.b64decode(url.split(";base64,", 1)[1])
+                    except ValueError:
+                        continue
+                    path = self.write_evidence(
+                        f"{call_id}-message-{message_index}-part-{part_index}.png",
+                        image,
+                    )
+                    if path is not None:
+                        evidence_files.append(path)
+        self.record(
+            "provider.request",
+            call_id=call_id,
+            purpose=purpose,
+            endpoint=endpoint,
+            method="POST",
+            payload=(payload if self.mode == "full" else None),
+            evidence_files=evidence_files,
+        )
+
+    def copy_trajectory(self, trajectory_path: str | None) -> str | None:
+        if not trajectory_path:
+            return None
+        source = Path(trajectory_path)
+        if not source.exists():
+            return None
+        target = self.root / "trajectory"
+        if source.is_dir():
+            shutil.copytree(source, target)
+        else:
+            target.mkdir()
+            shutil.copy2(source, target / source.name)
+        return str(target.relative_to(self.root))
+
+    def finish(self, **data: object) -> Path:
+        self.record(
+            "task.finish",
+            duration_ms=(time.perf_counter() - self.started_at) * 1000,
+            **data,
+        )
+        return self.events_path
 
 
 class TraceWriter:
+    """Legacy compact summary writer retained for sanitized mode."""
+
     def __init__(self, directory: Path) -> None:
         self.directory = directory
 
@@ -51,7 +174,7 @@ class TraceWriter:
         trajectory_path: str | None,
         evidence: bytes | None,
         decisions: tuple[int | None, ...],
-        metrics: tuple[ProviderMetrics, ...],
+        metrics: tuple[object, ...],
     ) -> Path:
         self.directory.mkdir(parents=True, exist_ok=True)
         trace_id = uuid4().hex
@@ -79,7 +202,12 @@ class TraceWriter:
         )
         path = self.directory / f"{trace_id}.json"
         path.write_text(
-            json.dumps(asdict(summary), separators=(",", ":"), sort_keys=True),
+            json.dumps(
+                asdict(summary),
+                default=_json_value,
+                separators=(",", ":"),
+                sort_keys=True,
+            ),
             encoding="utf-8",
         )
         return path

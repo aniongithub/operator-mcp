@@ -18,6 +18,7 @@ async def test_runner_requires_agent_and_independent_visible_verification(
                 model="model",
             ),
             device=DeviceConfig(serial="test-device"),
+            trace_mode="sanitized",
             trace_directory=tmp_path,
         )
     )
@@ -26,6 +27,9 @@ async def test_runner_requires_agent_and_independent_visible_verification(
     class Provider:
         metrics_history = []
         decision_history = [0]
+
+        def set_trace(self, trace):
+            pass
 
         async def verify_visible(self, task, state, screenshot):
             return VisibleVerification(False, "not visibly complete")

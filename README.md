@@ -54,9 +54,29 @@ uv run operator-harness repl
 
 The REPL keeps the Portal device and provider connection open across tasks. Each task begins from an ADB-verified Home workspace. The dedicated clean-device experiment defaults to `OPERATOR_APPROVAL_POLICY=allow_all`: Mobilerun is a pure executor and every gated action is approved, including indexed taps and consequential operations. The model prompt still classifies popups, onboarding, resumed prior content, authentication, permissions, consent, and consequential effects for telemetry and recovery, but does not block or prompt. Ctrl-C is the emergency stop. Embedders can inject a stricter async approval callable later without changing device or agent orchestration.
 
-## Evidence and privacy
+## Local diagnostic traces
 
-`.operator-traces/` contains one sanitized JSON summary per task. It stores hashes, step counts, selected-option indices, and provider timing/token telemetry. It does **not** store task text, screenshots, accessibility trees, model output, typed content, Portal tokens, API keys, or custom authentication headers. `DO_NOT_TRACK=1` is enforced before Mobilerun imports so its optional PostHog telemetry cannot receive raw task goals.
+The clean-device experiment defaults to `OPERATOR_TRACE_MODE=full`. Every task
+gets a repository-local, gitignored directory under `.operator-traces/` with:
+
+- full OpenAI-compatible request payloads and response metadata;
+- every raw SSE chunk plus the losslessly reconstructed content, reasoning and
+  native tool call;
+- stable provider call IDs shared by requests, responses, selector parsing,
+  verifier parsing and errors;
+- complete task, structured Portal screen text, candidate and selected tool
+  names/arguments, Mobilerun action/result trajectory, final observation and
+  screenshots/evidence;
+- provider timing/token telemetry and task outcome context.
+
+These files are intentionally diagnostic and may contain everything visible or
+typed on the dedicated phone. They remain gitignored and are not part of normal
+published artifacts. Set `OPERATOR_TRACE_MODE=sanitized` for the retained
+compact production-oriented summary: hashes, counts, selected-option indices,
+timing/token metrics and one evidence image without task/model/tree content.
+API keys and custom authentication headers are not written in either mode.
+`DO_NOT_TRACK=1` remains enforced before Mobilerun imports so its optional
+PostHog telemetry cannot receive task goals.
 
 The maintained 20-task read-only library is `benchmarks/mobile_tasks.json`.
 

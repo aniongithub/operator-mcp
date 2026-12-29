@@ -2,7 +2,7 @@ import json
 import time
 
 from operator_harness.provider import ProviderMetrics
-from operator_harness.trace import TraceWriter
+from operator_harness.trace import TraceSession, TraceWriter
 
 
 def test_trace_is_sanitized(tmp_path) -> None:
@@ -37,3 +37,17 @@ def test_trace_is_sanitized(tmp_path) -> None:
     assert payload["success"] is True
     assert payload["timeout_multiplier"] == 2.0
     assert payload["decisions"] == [0, 1]
+
+
+def test_full_trace_stores_task_tree_and_screenshot_locally(tmp_path) -> None:
+    trace = TraceSession(tmp_path, "full", "private task")
+    screenshot = b"complete screenshot"
+
+    trace.record("device.observation", tree="complete structured tree")
+    evidence = trace.write_evidence("screen.png", screenshot)
+    path = trace.finish(success=False, evidence=evidence)
+
+    raw = path.read_text(encoding="utf-8")
+    assert "private task" in raw
+    assert "complete structured tree" in raw
+    assert (trace.root / "evidence/screen.png").read_bytes() == screenshot

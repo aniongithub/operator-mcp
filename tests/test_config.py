@@ -40,6 +40,22 @@ def test_environment_requires_provider_url(monkeypatch) -> None:
         HarnessConfig.from_environment()
 
 
+def test_full_trace_is_experimental_default() -> None:
+    config = HarnessConfig(
+        provider=ProviderConfig(base_url="https://provider.example/v1")
+    )
+
+    assert config.trace_mode == "full"
+
+
+def test_invalid_trace_mode_is_rejected() -> None:
+    with pytest.raises(ConfigurationError, match="TRACE_MODE"):
+        HarnessConfig(
+            provider=ProviderConfig(base_url="https://provider.example/v1"),
+            trace_mode="private",
+        )
+
+
 def test_non_allow_all_builtin_policy_is_rejected() -> None:
     with pytest.raises(ConfigurationError, match="allow_all"):
         HarnessConfig(
