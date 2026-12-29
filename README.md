@@ -52,7 +52,7 @@ uv run operator-harness check
 uv run operator-harness repl
 ```
 
-The REPL keeps the Portal device and provider connection open across tasks. Each task begins from an ADB-verified Home workspace. Unrelated reversible popups may be dismissed; authentication, MFA, CAPTCHA, required permissions, purchases, deletion, messages, and other consequential actions are never approved automatically.
+The REPL keeps the Portal device and provider connection open across tasks. Each task begins from an ADB-verified Home workspace. The dedicated clean-device experiment defaults to `OPERATOR_APPROVAL_POLICY=allow_all`: Mobilerun is a pure executor and every gated action is approved, including indexed taps and consequential operations. The model prompt still classifies popups, onboarding, resumed prior content, authentication, permissions, consent, and consequential effects for telemetry and recovery, but does not block or prompt. Ctrl-C is the emergency stop. Embedders can inject a stricter async approval callable later without changing device or agent orchestration.
 
 ## Evidence and privacy
 

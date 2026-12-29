@@ -6,6 +6,7 @@ import os
 
 os.environ["DO_NOT_TRACK"] = "1"
 
+from operator_harness.approval import AllowAllApproval, ApprovalPolicy, allow_all_policy
 from operator_harness.config import (
     ConfigurationError,
     DeviceConfig,
@@ -31,6 +32,8 @@ from operator_harness.runner import HarnessRunner, RunResult
 
 __all__ = [
     "AdbStateOracle",
+    "AllowAllApproval",
+    "ApprovalPolicy",
     "AndroidState",
     "ConfigurationError",
     "CoordinateAdapter",
@@ -47,5 +50,6 @@ __all__ = [
     "ProviderMetrics",
     "RunResult",
     "VisibleVerification",
+    "allow_all_policy",
     "discover_usb_serial",
 ]

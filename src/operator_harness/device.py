@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 import subprocess
 from dataclasses import dataclass
-from typing import Self
+from typing import Any, Self
 
 from mobilerun_core import AsyncDevice, AsyncMobilerun
 
@@ -111,15 +111,21 @@ def _run_adb(args: tuple[str, ...]) -> str:
 
 
 class PortalDeviceSession:
-    def __init__(self, config: DeviceConfig) -> None:
+    def __init__(
+        self,
+        config: DeviceConfig,
+        *,
+        hitl_gate: Any = None,
+    ) -> None:
         self.config = config
+        self._hitl_gate = hitl_gate
         self.serial = config.serial or discover_usb_serial()
         self.oracle = AdbStateOracle(self.serial)
         self._runtime: AsyncMobilerun | None = None
         self.device: AsyncDevice | None = None
 
     async def __aenter__(self) -> Self:
-        runtime = AsyncMobilerun()
+        runtime = AsyncMobilerun(hitl_gate=self._hitl_gate)
         await runtime.__aenter__()
         try:
             device = await runtime.connect(

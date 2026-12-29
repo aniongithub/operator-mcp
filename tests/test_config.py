@@ -30,6 +30,14 @@ def test_environment_requires_provider_url(monkeypatch) -> None:
         HarnessConfig.from_environment()
 
 
+def test_non_allow_all_builtin_policy_is_rejected() -> None:
+    with pytest.raises(ConfigurationError, match="allow_all"):
+        HarnessConfig(
+            provider=ProviderConfig(base_url="https://provider.example/v1"),
+            approval_policy="production",
+        )
+
+
 def test_environment_parses_optional_headers(monkeypatch) -> None:
     monkeypatch.setenv("OPERATOR_OPENAI_BASE_URL", "http://localhost:1234")
     monkeypatch.setenv("OPERATOR_OPENAI_HEADERS", '{"X-Test":"value"}')

@@ -93,10 +93,13 @@ class DeviceConfig:
 class HarnessConfig:
     provider: ProviderConfig
     device: DeviceConfig = DeviceConfig()
+    approval_policy: str = "allow_all"
     max_steps: int = 20
     trace_directory: Path = Path(".operator-traces")
 
     def __post_init__(self) -> None:
+        if self.approval_policy != "allow_all":
+            raise ConfigurationError("only the experimental allow_all policy is currently built in")
         if self.max_steps <= 0:
             raise ConfigurationError("OPERATOR_MAX_STEPS must be positive")
         object.__setattr__(self, "trace_directory", Path(self.trace_directory))
@@ -106,6 +109,7 @@ class HarnessConfig:
         return cls(
             provider=ProviderConfig.from_environment(),
             device=DeviceConfig.from_environment(),
+            approval_policy=os.environ.get("OPERATOR_APPROVAL_POLICY", "allow_all"),
             max_steps=int(os.environ.get("OPERATOR_MAX_STEPS", "20")),
             trace_directory=Path(
                 os.environ.get("OPERATOR_TRACE_DIRECTORY", ".operator-traces")

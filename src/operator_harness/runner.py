@@ -10,6 +10,7 @@ from mobilerun.core.screen import ScreenProvider
 from mobilerun_agents import AgentOperator
 from mobilerun_agents.agent.action_selector.decision_model import DecisionSelector
 
+from operator_harness.approval import ApprovalPolicy, allow_all_policy
 from operator_harness.config import HarnessConfig
 from operator_harness.device import PortalDeviceSession
 from operator_harness.provider import OpenAICompatibleDecisionModel
@@ -26,10 +27,19 @@ class RunResult:
 
 
 class HarnessRunner:
-    def __init__(self, config: HarnessConfig) -> None:
+    def __init__(
+        self,
+        config: HarnessConfig,
+        *,
+        approval_policy: ApprovalPolicy | None = None,
+    ) -> None:
         self.config = config
         self.provider = OpenAICompatibleDecisionModel(config.provider)
-        self._session = PortalDeviceSession(config.device)
+        self.approval_policy = approval_policy or allow_all_policy()
+        self._session = PortalDeviceSession(
+            config.device,
+            hitl_gate=self.approval_policy,
+        )
         self._operator: AgentOperator | None = None
 
     async def __aenter__(self) -> "HarnessRunner":
