@@ -4,25 +4,54 @@ Operator is a thin Python MCP server over the public Android device SDK and the 
 
 Operator does not contain a model provider, candidate selector, agent loop, verifier, benchmark runner, task history, or intent-aware fallback. Server state is limited to active device connections plus bounded, short-lived snapshot and binary-resource references.
 
-## Development container
+## Install
 
-All development and validation runs inside the repository devcontainer.
+Install the canonical `operator-mcp` executable from PyPI in one command:
 
 ```bash
-uv sync --all-groups
-uv run pytest
-uv run ruff check .
-uv run mypy
+pipx install operator-mcp
 ```
 
-The container exposes USB ADB devices without privileged mode and persists the ADB key under `.operator-adb/`.
-
-## Run
-
-The default transport is stdio:
+PyPI provides normal latest-version semantics. The project is not claiming that a PyPI release exists until publishing is completed. Once versions are published, install or move to an exact immutable version with:
 
 ```bash
-uv run operator
+pipx install 'operator-mcp==0.1.0'
+pipx install --force 'operator-mcp==0.2.0'
+```
+
+Upgrade an unpinned installation to the latest published version with:
+
+```bash
+pipx upgrade operator-mcp
+```
+
+Immutable Git tags are the source-install alternative:
+
+```bash
+pipx install 'git+https://github.com/aniongithub/operator.git@v0.1.0'
+```
+
+Release tags use `v<version>` while Python package metadata uses the corresponding PEP 440 version without the `v` prefix. The example tag becomes valid when it is published; this repository does not claim that it exists yet. A checked-out revision or downloaded release wheel also works:
+
+```bash
+pipx install /path/to/operator
+pipx install ./operator_mcp-0.1.0-py3-none-any.whl
+```
+
+Operator requires Python 3.12 or 3.13, an accessible Android device backend, and the platform prerequisites required by the upstream device SDK. The devcontainer is not required at runtime.
+
+## Configure an MCP client
+
+The default transport is stdio. After the one-line pipx installation, a generic MCP client configuration is:
+
+```json
+{
+  "mcpServers": {
+    "operator": {
+      "command": "operator-mcp"
+    }
+  }
+}
 ```
 
 Optional configuration:
@@ -35,18 +64,18 @@ OPERATOR_ARTIFACT_TTL_SECONDS=300
 
 `OPERATOR_MCP_TRANSPORT` may be `stdio`, `sse`, or `streamable-http`.
 
-A generic MCP client configuration is:
+## Development container
 
-```json
-{
-  "mcpServers": {
-    "operator": {
-      "command": "uv",
-      "args": ["--directory", "/path/to/operator", "run", "operator"]
-    }
-  }
-}
+The repository's declarative devcontainer is required for development, dependency changes, builds, and tests. Its image pins Python 3.12.8 and installs the hashed pip dependency lock globally, without a redundant project virtual environment.
+
+```bash
+python -m pytest
+ruff check .
+mypy
+python -m build
 ```
+
+When development dependencies change, edit `requirements-dev.in`, regenerate `requirements-dev.txt` with `pip-compile --generate-hashes requirements-dev.in`, and rebuild the devcontainer. The container exposes USB ADB devices without privileged mode and persists the ADB key under `.operator-adb/`.
 
 ## Contract
 

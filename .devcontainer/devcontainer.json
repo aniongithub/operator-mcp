@@ -11,9 +11,8 @@
   "remoteUser": "vscode",
   "containerEnv": {
     "SHELL": "/bin/bash",
-    "UV_CACHE_DIR": "/tmp/uv-cache",
-    "UV_LINK_MODE": "copy",
-    "DO_NOT_TRACK": "1"
+    "DO_NOT_TRACK": "1",
+    "PYTHONPATH": "/workspaces/operator/src"
   },
   "shutdownAction": "stopCompose",
   "customizations": {
@@ -23,7 +22,7 @@
         "charliermarsh.ruff"
       ],
       "settings": {
-        "python.defaultInterpreterPath": "/workspaces/operator/.venv/bin/python",
+        "python.defaultInterpreterPath": "/usr/local/bin/python",
         "terminal.integrated.defaultProfile.linux": "bash"
       }
     }

@@ -3,7 +3,7 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [project]
-name = "operator"
+name = "operator-mcp"
 version = "0.1.0"
 description = "Thin MCP composition layer for Android device operation"
 readme = "README.md"
@@ -11,20 +11,17 @@ requires-python = ">=3.12,<3.14"
 license = "MIT"
 authors = [{ name = "aniongithub" }]
 dependencies = [
-    "mcp>=1.0,<2",
+    "mcp==1.30.0",
     "mobilerun-core[local]==2.0.0",
 ]
 
-[project.scripts]
-operator = "operator_mcp.server:main"
+[project.urls]
+Homepage = "https://github.com/aniongithub/operator"
+Repository = "https://github.com/aniongithub/operator.git"
+Issues = "https://github.com/aniongithub/operator/issues"
 
-[dependency-groups]
-dev = [
-    "mypy>=1.15,<2",
-    "pytest>=8.3,<9",
-    "pytest-asyncio>=0.25,<1",
-    "ruff>=0.13,<1",
-]
+[project.scripts]
+operator-mcp = "operator_mcp.server:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/operator_mcp"]

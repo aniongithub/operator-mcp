@@ -1,8 +1,7 @@
-FROM ghcr.io/astral-sh/uv:0.7.12 AS uv
-
-FROM ubuntu:24.04
+FROM python:3.12.8-slim-bookworm@sha256:2199a62885a12290dc9c5be3ca0681d367576ab7bf037da120e564723292a2f0
 
 ARG DEBIAN_FRONTEND=noninteractive
+ARG USERNAME=vscode
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
@@ -10,27 +9,15 @@ RUN apt-get update \
         bash \
         ca-certificates \
         git \
-        python3 \
-        python3-venv \
-    && rm -rf /var/lib/apt/lists/*
+    && rm -rf /var/lib/apt/lists/* \
+    && useradd --create-home --shell /bin/bash "${USERNAME}"
 
-COPY --from=uv /uv /uvx /usr/local/bin/
-
-ARG USERNAME=vscode
-RUN if id -u "${USERNAME}" >/dev/null 2>&1; then \
-        usermod --shell /bin/bash "${USERNAME}"; \
-    elif id -u ubuntu >/dev/null 2>&1; then \
-        usermod \
-            --login "${USERNAME}" \
-            --home "/home/${USERNAME}" \
-            --move-home \
-            --shell /bin/bash \
-            ubuntu; \
-    else \
-        useradd --create-home --shell /bin/bash "${USERNAME}"; \
-    fi
+COPY requirements-dev.txt /tmp/operator-requirements-dev.txt
+RUN python -m pip install --no-cache-dir --require-hashes -r /tmp/operator-requirements-dev.txt
 
 ENV LANG=C.UTF-8
 ENV LC_ALL=C.UTF-8
+ENV PIP_DISABLE_PIP_VERSION_CHECK=1
+ENV PYTHONPATH=/workspaces/operator/src
 
 WORKDIR /workspaces/operator
