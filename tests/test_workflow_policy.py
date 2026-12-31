@@ -54,6 +54,7 @@ def test_pr_ci_cannot_execute_fork_or_non_owner_code() -> None:
     assert workflow["permissions"] == {"contents": "read"}
     assert workflow["concurrency"]["cancel-in-progress"] == "true"
     job = workflow["jobs"]["validate"]
+    assert job["env"] == {"COMPOSE_BAKE": "false"}
     condition = job["if"]
     assert "github.repository == 'aniongithub/operator-mcp'" in condition
     assert "github.event.pull_request.head.repo.full_name == github.repository" in condition
