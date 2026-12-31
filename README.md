@@ -28,7 +28,7 @@ pipx upgrade operator-mcp
 Immutable Git tags are the source-install alternative:
 
 ```bash
-pipx install 'git+https://github.com/aniongithub/operator.git@v0.1.0'
+pipx install 'git+https://github.com/aniongithub/operator-mcp.git@v0.1.0'
 ```
 
 Release tags use `v<version>` while Python package metadata uses the corresponding PEP 440 version without the `v` prefix. The example tag becomes valid when it is published; this repository does not claim that it exists yet. A checked-out revision or downloaded release wheel also works:

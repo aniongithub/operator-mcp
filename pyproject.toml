@@ -16,9 +16,9 @@ dependencies = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/aniongithub/operator"
-Repository = "https://github.com/aniongithub/operator.git"
-Issues = "https://github.com/aniongithub/operator/issues"
+Homepage = "https://github.com/aniongithub/operator-mcp"
+Repository = "https://github.com/aniongithub/operator-mcp.git"
+Issues = "https://github.com/aniongithub/operator-mcp/issues"
 
 [project.scripts]
 operator-mcp = "operator_mcp.server:main"
