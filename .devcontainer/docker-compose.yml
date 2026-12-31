@@ -1,0 +1,23 @@
+services:
+  app:
+    build:
+      context: ..
+      dockerfile: .devcontainer/Dockerfile
+    command: sleep infinity
+    init: true
+    network_mode: host
+    group_add:
+      - "46"
+    device_cgroup_rules:
+      - "c 189:* rmw"
+    volumes:
+      - type: bind
+        source: ..
+        target: /workspaces/operator
+        consistency: cached
+      - type: bind
+        source: ../.operator-adb
+        target: /home/vscode/.android
+      - type: bind
+        source: /dev/bus/usb
+        target: /dev/bus/usb
