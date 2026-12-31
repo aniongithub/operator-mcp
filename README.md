@@ -75,7 +75,23 @@ mypy
 python -m build
 ```
 
-When development dependencies change, edit `requirements-dev.in`, regenerate `requirements-dev.txt` with `pip-compile --generate-hashes requirements-dev.in`, and rebuild the devcontainer. The container exposes USB ADB devices without privileged mode and persists the ADB key under `.operator-adb/`.
+When development dependencies change, edit `requirements-dev.in`, regenerate `requirements-dev.txt` with `pip-compile --allow-unsafe --generate-hashes --strip-extras requirements-dev.in`, and rebuild the devcontainer. The container exposes USB ADB devices without privileged mode and persists the ADB key under `.operator-adb/`.
+
+## Repository automation and release setup
+
+GitHub Actions has exactly two event surfaces:
+
+- PR CI runs only for pull requests targeting `main` when the head is this repository and both the PR author and actor are the repository owner. Fork and non-owner PRs execute no repository code. The job has read-only contents permission and validates in the declarative devcontainer.
+- Release publishing runs only for a GitHub `release` event with activity type `created`. The release and immutable `v<PEP440-version>` tag must be created by the repository owner from `main`. The workflow checks out the tag, verifies its commit is on `main`, verifies the tag equals package metadata, validates and builds in the devcontainer, attaches the wheel and sdist to the GitHub Release, and publishes those exact distributions through PyPI Trusted Publishing.
+
+Repository files cannot configure GitHub or PyPI policy. Before releasing, an owner must configure:
+
+1. A protected GitHub environment named `pypi`, restricted to the owner as required reviewer and to release tags matching `v*`.
+2. A PyPI Trusted Publisher for project `operator-mcp`, owner `aniongithub`, repository `operator-mcp`, workflow `release.yml`, environment `pypi`.
+3. A GitHub ruleset protecting `main` and immutable `v*` tags, restricting tag creation and deletion to repository owners and preventing force updates.
+4. Repository Actions settings that allow the pinned actions used by these workflows.
+
+The repository does not claim that the protected environment, rulesets, Trusted Publisher, PyPI project, release, or tag exists until it is configured on the respective service. Create a non-draft, non-prerelease GitHub Release targeting `main`; its `created` event starts publishing.
 
 ## Contract
 
