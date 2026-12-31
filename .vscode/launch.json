@@ -2,28 +2,11 @@
   "version": "0.2.0",
   "configurations": [
     {
-      "name": "Portal operator REPL",
+      "name": "Operator MCP (stdio)",
       "type": "debugpy",
       "request": "launch",
-      "module": "operator_harness",
-      "args": ["repl"],
+      "module": "operator_mcp",
       "envFile": "${workspaceFolder}/.env",
-      "env": {
-        "OPERATOR_TRACE_MODE": "full"
-      },
-      "console": "integratedTerminal",
-      "justMyCode": true
-    },
-    {
-      "name": "Check OpenAI-compatible provider",
-      "type": "debugpy",
-      "request": "launch",
-      "module": "operator_harness",
-      "args": ["check"],
-      "envFile": "${workspaceFolder}/.env",
-      "env": {
-        "OPERATOR_TRACE_MODE": "full"
-      },
       "console": "integratedTerminal",
       "justMyCode": true
     }

@@ -3,21 +3,20 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [project]
-name = "experimental-operator-harness"
-version = "0.2.0"
-description = "Portal-backed mobile operator harness for OpenAI-compatible models"
+name = "operator"
+version = "0.1.0"
+description = "Thin MCP composition layer for Android device operation"
 readme = "README.md"
 requires-python = ">=3.12,<3.14"
 license = "MIT"
 authors = [{ name = "aniongithub" }]
 dependencies = [
-    "httpx>=0.28,<1",
-    "mobilerun==1.0.0",
-    "mobilerun-agents==0.1.0",
+    "mcp>=1.0,<2",
+    "mobilerun-core[local]==2.0.0",
 ]
 
 [project.scripts]
-operator-harness = "operator_harness.cli:main"
+operator = "operator_mcp.server:main"
 
 [dependency-groups]
 dev = [
@@ -28,7 +27,7 @@ dev = [
 ]
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/operator_harness"]
+packages = ["src/operator_mcp"]
 
 [tool.pytest.ini_options]
 addopts = "-q"
@@ -45,5 +44,5 @@ ignore = ["E501"]
 
 [tool.mypy]
 python_version = "3.12"
-packages = ["operator_harness"]
+packages = ["operator_mcp"]
 ignore_missing_imports = true
