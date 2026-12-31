@@ -6,32 +6,13 @@ Operator does not contain a model provider, candidate selector, agent loop, veri
 
 ## Install
 
-Install the canonical `operator-mcp` executable from PyPI in one command:
+Install the `operator-mcp` executable from an exact immutable Git commit or tag:
 
 ```bash
-pipx install operator-mcp
+pipx install 'git+https://github.com/aniongithub/operator-mcp.git@<commit-or-tag>'
 ```
 
-PyPI provides normal latest-version semantics. The project is not claiming that a PyPI release exists until publishing is completed. Once versions are published, install or move to an exact immutable version with:
-
-```bash
-pipx install 'operator-mcp==0.1.0'
-pipx install --force 'operator-mcp==0.2.0'
-```
-
-Upgrade an unpinned installation to the latest published version with:
-
-```bash
-pipx upgrade operator-mcp
-```
-
-Immutable Git tags are the source-install alternative:
-
-```bash
-pipx install 'git+https://github.com/aniongithub/operator-mcp.git@v0.1.0'
-```
-
-Release tags use `v<version>` while Python package metadata uses the corresponding PEP 440 version without the `v` prefix. The example tag becomes valid when it is published; this repository does not claim that it exists yet. A checked-out revision or downloaded release wheel also works:
+Use `pipx install --force` with another exact revision to replace an existing installation. A checked-out revision or locally built wheel also works:
 
 ```bash
 pipx install /path/to/operator
@@ -42,7 +23,7 @@ Operator requires Python 3.12 or 3.13, an accessible Android device backend, and
 
 ## Configure an MCP client
 
-The default transport is stdio. After the one-line pipx installation, a generic MCP client configuration is:
+The default transport is stdio. After installation, a generic MCP client configuration is:
 
 ```json
 {
@@ -77,21 +58,11 @@ python -m build
 
 When development dependencies change, edit `requirements-dev.in`, regenerate `requirements-dev.txt` with `pip-compile --allow-unsafe --generate-hashes --strip-extras requirements-dev.in`, and rebuild the devcontainer. The container exposes USB ADB devices without privileged mode and persists the ADB key under `.operator-adb/`.
 
-## Repository automation and release setup
+## Repository automation
 
-GitHub Actions has exactly two event surfaces:
+GitHub Actions has one event surface: PR CI runs only for pull requests targeting `main` when the head is this repository and both the PR author and actor are the repository owner. Fork and non-owner PRs execute no repository code. The job has read-only contents permission and validates tests, lint, types, distributions, and installed dependency consistency in the declarative devcontainer.
 
-- PR CI runs only for pull requests targeting `main` when the head is this repository and both the PR author and actor are the repository owner. Fork and non-owner PRs execute no repository code. The job has read-only contents permission and validates in the declarative devcontainer.
-- Release publishing runs only for a GitHub `release` event with activity type `created`. The release and immutable `v<PEP440-version>` tag must be created by the repository owner from `main`. The workflow checks out the tag, verifies its commit is on `main`, verifies the tag equals package metadata, validates and builds in the devcontainer, attaches the wheel and sdist to the GitHub Release, and publishes those exact distributions through PyPI Trusted Publishing.
-
-Repository files cannot configure GitHub or PyPI policy. Before releasing, an owner must configure:
-
-1. A protected GitHub environment named `pypi`, restricted to the owner as required reviewer and to release tags matching `v*`.
-2. A PyPI Trusted Publisher for project `operator-mcp`, owner `aniongithub`, repository `operator-mcp`, workflow `release.yml`, environment `pypi`.
-3. A GitHub ruleset protecting `main` and immutable `v*` tags, restricting tag creation and deletion to repository owners and preventing force updates.
-4. Repository Actions settings that allow the pinned actions used by these workflows.
-
-The repository does not claim that the protected environment, rulesets, Trusted Publisher, PyPI project, release, or tag exists until it is configured on the respective service. Create a non-draft, non-prerelease GitHub Release targeting `main`; its `created` event starts publishing.
+The repository does not publish packages or releases. PyPI publishing is deferred until a separate change after physical-device MCP validation from a fresh consumer devcontainer.
 
 ## Contract
 
