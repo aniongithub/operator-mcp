@@ -1,12 +1,10 @@
 from __future__ import annotations
 
+import json
 import re
 from pathlib import Path
 
-import pytest
 import yaml
-
-from scripts.verify_release import verify
 
 ROOT = Path(__file__).parents[1]
 WORKFLOWS = ROOT / ".github" / "workflows"
@@ -26,20 +24,29 @@ def action_references(workflow: dict) -> list[str]:
     ]
 
 
-def test_only_expected_action_triggers_exist() -> None:
-    assert {path.name for path in WORKFLOWS.glob("*.yml")} == {"ci.yml", "release.yml"}
-    ci = load("ci.yml")
-    release = load("release.yml")
-
-    assert ci["on"] == {"pull_request": {"branches": ["main"]}}
-    assert release["on"] == {"release": {"types": ["created"]}}
+def test_only_owner_pr_ci_action_trigger_exists() -> None:
+    assert {path.name for path in WORKFLOWS.glob("*.yml")} == {"ci.yml"}
+    assert load("ci.yml")["on"] == {"pull_request": {"branches": ["main"]}}
 
 
-@pytest.mark.parametrize("name", ["ci.yml", "release.yml"])
-def test_all_actions_are_pinned_to_full_commit_shas(name: str) -> None:
-    references = action_references(load(name))
+def test_all_actions_are_pinned_to_full_commit_shas() -> None:
+    references = action_references(load("ci.yml"))
     assert references
     assert all(PINNED_ACTION.fullmatch(reference) for reference in references)
+
+
+def test_generated_compose_override_is_bootstrapped_before_devcontainer_action() -> None:
+    config = json.loads((ROOT / ".devcontainer" / "devcontainer.json").read_text(encoding="utf-8"))
+    assert "docker-compose.worktree.yml" in config["dockerComposeFile"]
+    assert config["initializeCommand"] == "bash .devcontainer/init.sh"
+
+    steps = load("ci.yml")["jobs"]["validate"]["steps"]
+    devcontainer_index = next(
+        index
+        for index, step in enumerate(steps)
+        if step.get("uses", "").startswith("devcontainers/ci@")
+    )
+    assert steps[devcontainer_index - 1]["run"] == config["initializeCommand"]
 
 
 def test_pr_ci_cannot_execute_fork_or_non_owner_code() -> None:
@@ -47,57 +54,30 @@ def test_pr_ci_cannot_execute_fork_or_non_owner_code() -> None:
     assert workflow["permissions"] == {"contents": "read"}
     assert workflow["concurrency"]["cancel-in-progress"] == "true"
     job = workflow["jobs"]["validate"]
+    assert job["env"] == {"BUILDX_BAKE_ENTITLEMENTS_FS": "0"}
     condition = job["if"]
     assert "github.repository == 'aniongithub/operator-mcp'" in condition
     assert "github.event.pull_request.head.repo.full_name == github.repository" in condition
     assert "github.event.pull_request.user.login == github.repository_owner" in condition
     assert "github.actor == github.repository_owner" in condition
     assert "devcontainers/ci@" in " ".join(action_references(workflow))
-    run_command = job["steps"][1]["with"]["runCmd"]
-    for command in ("python -m pytest -q", "ruff check .", "mypy", "python -m build"):
+    devcontainer_step = next(
+        step for step in job["steps"] if step.get("uses", "").startswith("devcontainers/ci@")
+    )
+    run_command = devcontainer_step["with"]["runCmd"]
+    for command in (
+        "python -m pytest -q",
+        "ruff check .",
+        "mypy",
+        "python -m build",
+        "python -m pip check",
+    ):
         assert command in run_command
 
 
-def test_release_is_owner_created_from_main_and_oidc_only() -> None:
-    workflow = load("release.yml")
-    assert workflow["permissions"] == {}
-    assert workflow["concurrency"]["cancel-in-progress"] == "false"
-    validate = workflow["jobs"]["validate"]
-    publish = workflow["jobs"]["publish"]
-    assert validate["permissions"] == {"contents": "read"}
-    assert publish["permissions"] == {"contents": "write", "id-token": "write"}
-    assert publish["environment"] == "pypi"
-    assert publish["needs"] == "validate"
-    for job in (validate, publish):
-        condition = job["if"]
-        for required in (
-            "github.repository == 'aniongithub/operator-mcp'",
-            "github.actor == github.repository_owner",
-            "github.event.release.author.login == github.repository_owner",
-            "github.event.release.target_commitish == 'main'",
-        ):
-            assert required in condition
-    assert "github.event.release.draft == false" in validate["if"]
-    assert "github.event.release.prerelease == false" in validate["if"]
-    text = (WORKFLOWS / "release.yml").read_text(encoding="utf-8")
-    assert "git merge-base --is-ancestor HEAD refs/remotes/origin/main" in text
-    assert "python scripts/verify_release.py \"${RELEASE_TAG}\"" in text
-    assert "gh release upload \"${RELEASE_TAG}\" dist/* --clobber" in text
-    assert "actions/download-artifact@" in text
-    assert "pypa/gh-action-pypi-publish@" in text
-    assert "password:" not in text
-    assert "workflow_dispatch" not in text
-    assert "push:" not in text
-
-
-def test_release_version_must_match_canonical_package_metadata(tmp_path: Path) -> None:
-    pyproject = tmp_path / "pyproject.toml"
-    pyproject.write_text('[project]\nversion = "1.2.3"\n', encoding="utf-8")
-
-    assert verify("v1.2.3", pyproject) == "1.2.3"
-    with pytest.raises(ValueError, match="does not match"):
-        verify("v1.2.4", pyproject)
-    with pytest.raises(ValueError, match="canonical"):
-        verify("v01.2.3", pyproject)
-    with pytest.raises(ValueError, match="v<PEP440-version>"):
-        verify("1.2.3", pyproject)
+def test_no_release_or_pypi_publishing_path_exists() -> None:
+    workflow_text = (WORKFLOWS / "ci.yml").read_text(encoding="utf-8")
+    assert "release:" not in workflow_text
+    assert "id-token" not in workflow_text
+    assert "pypa/gh-action-pypi-publish" not in workflow_text
+    assert "publish" not in workflow_text.lower()
